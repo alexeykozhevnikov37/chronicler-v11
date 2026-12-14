@@ -349,7 +349,7 @@ Undo takes back the last state-changing prompt. It is all code. The user confirm
 
 1. The target is the highest live `P-` tag. If any commit between the previous tag and the tip is not the app's, stop and report. A push that fails also stops Undo with the git error as the notice; the user settles the remote with git and tries again.
 2. Tag the tip `rewound/P-NNNN` and, with a remote, push the tag.
-3. Reset `master` to the previous live tag and, with a remote, force-push with lease. The history file and the read counts go back with everything else.
+3. Reset `master` to the previous live tag and, with a remote, force-push with lease. The history file and the read counts go back with everything else. The remote changes of steps 2 and 3 are one atomic push, made before `master` moves: when it fails, the local tags, `master` and the world stay as they were.
 4. Remove the messages of the undone prompt and every later message from the Chronicle panel.
 
 Repeated Undo walks back one prompt at a time. Genesis cannot be undone.

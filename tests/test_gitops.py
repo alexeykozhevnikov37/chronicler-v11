@@ -11,7 +11,7 @@ def _git_out(repo, *a):
 
 
 def test_lock_reentrant(repo, repo_cls):
-    other = repo_cls(repo.main, repo.agent)
+    other = repo_cls(repo.main)
     with repo.lock():
         with repo.lock():
             pass
@@ -32,14 +32,6 @@ def test_committer_identity_and_blocked_changes_nothing(repo):
     head, tags = _git_out(repo, "rev-parse", "HEAD"), _git_out(repo, "tag", "--list")
     assert not repo.guard().ok
     assert _git_out(repo, "rev-parse", "HEAD") == head and _git_out(repo, "tag", "--list") == tags
-
-
-@pytest.mark.git
-def test_agent_folder_must_be_own_worktree(repo, tmp_path):
-    bad = Repo(repo.main, repo.main / "not-a-worktree")
-    (repo.main / "not-a-worktree").mkdir()
-    with pytest.raises(GitError):
-        bad.start_call("x")
 
 
 def _recorded_git(monkeypatch, platform):

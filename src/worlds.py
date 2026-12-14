@@ -1,4 +1,4 @@
-"""Worlds home: one git repository per world (spec §6, §14)."""
+"""Worlds home: one git repository per world (spec §5.1, §14)."""
 from __future__ import annotations
 
 import json
@@ -13,7 +13,6 @@ from src.gitops import GitError, Repo
 from src.textio import load_yaml
 
 GENESIS_MARKER = "genesis-in-progress"
-AGENTS_DIR = ".agents"
 GENESIS_DEBUG = "genesis-debug.json"   # in the world's .git/chronicler/: the Genesis call log for the Debug view
 
 
@@ -47,13 +46,14 @@ class WorldEntry:
     name: str
     date: str
     changed: str
+    blocked: str = ""      # why the world cannot be opened now; empty when nothing blocks it
 
 
 def _folders(s: Settings) -> list[Path]:
     home = Path(s.worlds_home)
     if not home.is_dir():
         return []
-    return sorted(p for p in home.iterdir() if p.is_dir() and p.name != AGENTS_DIR)
+    return sorted(p for p in home.iterdir() if p.is_dir())
 
 
 def list_worlds(s: Settings) -> list[WorldEntry]:
@@ -61,7 +61,7 @@ def list_worlds(s: Settings) -> list[WorldEntry]:
     for folder in _folders(s):
         if not (folder / ".git").exists():
             continue
-        repo = Repo(folder, Path(s.worlds_home) / AGENTS_DIR / folder.name, s.branch, s.remote)
+        repo = Repo(folder, s.branch, s.remote)
         try:
             live = repo.live_prompts()
             if not live or live[0] != 1:
@@ -72,8 +72,10 @@ def list_worlds(s: Settings) -> list[WorldEntry]:
                 continue
             world = load_yaml(text) or {}
             state = load_yaml(repo.show(tag, "state.yaml") or "") or {}
+            lock = repo.lock_info()
+            blocked = "" if lock is None else f"locked by another Chronicler process ({' '.join(lock.split())})"
             entries.append(WorldEntry(folder.name, str(world.get("name", folder.name)),
-                                      str(state.get("date", "")), repo.tag_date(tag)))
+                                      str(state.get("date", "")), repo.tag_date(tag), blocked))
         except GitError:
             continue
     entries.sort(key=lambda w: w.changed, reverse=True)
@@ -92,8 +94,5 @@ def clean_unfinished(s: Settings) -> list[str]:
     for folder in _folders(s):
         if (folder / ".git" / "chronicler" / GENESIS_MARKER).exists():
             remove_tree(folder)
-            agent = Path(s.worlds_home) / AGENTS_DIR / folder.name
-            if agent.exists():
-                remove_tree(agent)
             done.append(folder.name)
     return done

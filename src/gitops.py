@@ -1,4 +1,4 @@
-"""Git layer: the only module that runs git (spec §6, §10.1, §10.2, §10.7)."""
+"""Git layer: the only module that runs git, on one working tree per world (spec §5.1, §8.1, §8.7)."""
 from __future__ import annotations
 
 import logging
@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+import tempfile
 from contextlib import contextmanager
 from datetime import datetime, timezone
 from dataclasses import dataclass
@@ -64,30 +65,24 @@ def _git(cwd, *args, env_overrides=None, check=True, input=None) -> str:
     return p.stdout
 
 
-def _nul_join(items: list[str]) -> str:
-    return chr(0).join(items) + chr(0)
-
-
 def _nul_list(out: str) -> list[str]:
     return [x for x in out.split("\0") if x]
 
 
 class Repo:
-    def __init__(self, main: Path, agent: Path, branch: str = "master", remote: str = "origin"):
+    def __init__(self, main: Path, branch: str = "master", remote: str = "origin"):
         self.main = Path(main).absolute()
-        self.agent = Path(agent).absolute()
         self.branch = branch
         self.remote = remote
         self._lock_depth = 0
-        self._agent_checked = False
 
     @classmethod
-    def init(cls, main: Path, agent: Path, branch: str = "master") -> "Repo":
+    def init(cls, main: Path, branch: str = "master") -> "Repo":
         main = Path(main)
         main.mkdir(parents=True, exist_ok=True)
         _git(main, "init", "-q", "-b", branch)
         _git(main, "config", "core.autocrlf", "false")
-        r = cls(main, agent, branch)
+        r = cls(main, branch)
         r.local_dir
         return r
 
@@ -108,19 +103,24 @@ class Repo:
     def _m(self, *args, **kw) -> str:
         return _git(self.main, *args, **kw)
 
-    def _a(self, *args, **kw) -> str:
-        return _git(self.agent, *args, **kw)
-
-    def setup_agent_folder(self) -> None:
-        if (self.agent / ".git").exists():
-            return
-        self._m("worktree", "add", "--detach", str(self.agent), self.branch)
-
     @property
     def local_dir(self) -> Path:
         d = self.main / ".git" / "chronicler"
         d.mkdir(parents=True, exist_ok=True)
         return d
+
+    @property
+    def _lock_path(self) -> Path:
+        return self.main / ".git" / "chronicler" / "lock"
+
+    def lock_info(self) -> str | None:
+        """The text of the lock file when one exists; the lock is not taken."""
+        try:
+            return self._lock_path.read_text(encoding="utf-8", errors="replace")
+        except FileNotFoundError:
+            return None
+        except OSError:
+            return ""
 
     @contextmanager
     def lock(self):
@@ -131,14 +131,12 @@ class Repo:
             finally:
                 self._lock_depth -= 1
             return
-        path = self.local_dir / "lock"
+        self.local_dir
+        path = self._lock_path
         try:
             fd = os.open(str(path), os.O_CREAT | os.O_EXCL | os.O_WRONLY)
         except FileExistsError:
-            try:
-                info = " ".join(path.read_text(encoding="utf-8", errors="replace").split())
-            except OSError:
-                info = ""
+            info = " ".join((self.lock_info() or "").split())
             raise LockError(
                 f"lock file {path} exists ({info or 'no pid/timestamp recorded'}); another Chronicler "
                 f"process may hold it. If no Chronicler process is running, delete the file.") from None
@@ -160,8 +158,8 @@ class Repo:
     def head(self, ref: str | None = None) -> str:
         return self._m("rev-parse", f"{ref or 'HEAD'}^{{commit}}").strip()
 
-    def _dirty(self, cwd) -> bool:
-        return bool(_git(cwd, "status", "--porcelain").strip())
+    def _dirty(self) -> bool:
+        return bool(self._m("status", "--porcelain").strip())
 
     def subjects(self, rev_range: str = "HEAD") -> list[str]:
         """Commit subjects, newest first: one ref (it and its ancestors) or `a..b`."""
@@ -170,8 +168,8 @@ class Repo:
     def last_subject(self) -> str:
         return self._m("log", "-1", "--format=%s").strip()
 
-    def is_clean(self, agent: bool = False) -> bool:
-        return not self._dirty(self.agent if agent else self.main)
+    def is_clean(self) -> bool:
+        return not self._dirty()
 
     def commit_count(self, rev_range: str) -> int:
         return int(self._m("rev-list", "--count", rev_range).strip())
@@ -180,125 +178,34 @@ class Repo:
         """Subjects, bodies and patches of every commit on every ref."""
         return self._m("log", "-p", "--format=%s%n%b", "--all")
 
-    def _commit_all(self, cwd, message: str) -> str | None:
-        if not self._dirty(cwd):   # one query instead of add + diff when nothing changed
-            return None
-        _git(cwd, "add", "-A")
-        if not _git(cwd, "diff", "--cached", "--name-only").strip():
-            return None
-        _git(cwd, "commit", "-q", "-m", message)
-        return _git(cwd, "rev-parse", "HEAD").strip()
+    def changed_paths(self, ref: str) -> list[str]:
+        """Sorted paths that differ between the working tree and `ref`, untracked and deleted included."""
+        # A scratch index: the real one says nothing about the tree, only about what was last staged.
+        with tempfile.TemporaryDirectory(dir=self.local_dir) as tmp:
+            env = {"GIT_INDEX_FILE": str(Path(tmp) / "index")}
+            self._m("read-tree", ref, env_overrides=env)
+            self._m("add", "-A", env_overrides=env)
+            out = self._m("diff", "--cached", "--name-only", "--no-renames", "-z", ref, env_overrides=env)
+        return sorted(_nul_list(out))
 
     # ---- main folder ----------------------------------------------------
     def commit_main(self, subject: str) -> str | None:
-        return self._commit_all(self.main, subject)
+        if not self._dirty():   # one query instead of add + diff when nothing changed
+            return None
+        self._m("add", "-A")
+        if not self._m("diff", "--cached", "--name-only").strip():
+            return None
+        self._m("commit", "-q", "-m", subject)
+        return self.head()
 
     def commit_diff(self, sha: str, paths: list[str]) -> str:
         if not paths:
             return ""
         return self._m("diff", "--no-renames", f"{sha}^", sha, "--", *paths)
 
-    def restore_tree(self, ref: str, under: str, subject: str) -> str | None:
-        under = under.strip("/") or "."
-        self._m("rm", "-r", "-q", "--cached", "--ignore-unmatch", "--", under)
-        self._m("clean", "-fdq", "--", under)
-        self._m("checkout", ref, "--", under)
-        return self.commit_main(subject)
-
     def reset_main(self, ref: str) -> None:
         self._m("reset", "--hard", "-q", ref)
         self._m("clean", "-fdq")
-
-    # ---- call branches --------------------------------------------------
-    def _call_ref(self, name: str) -> str:
-        return f"call/{name}"
-
-    def _check_agent(self) -> None:
-        if self._agent_checked:
-            return
-        top = _git(self.agent, "rev-parse", "--show-toplevel").strip()
-        if Path(top).resolve() != self.agent.resolve():
-            raise GitError(f"agent folder {self.agent} is not its own worktree (git sees {top})")
-        self._agent_checked = True
-
-    def start_call(self, name: str) -> str:
-        self._check_agent()
-        self._a("checkout", "-q", "-f", "-B", self._call_ref(name), self.branch)
-        self._a("clean", "-fdxq")
-        return self.head(self.branch)
-
-    def commit_call(self, message: str) -> str | None:
-        return self._commit_all(self.agent, message)
-
-    def _diff(self, name: str) -> list[tuple[str, str]]:
-        out = _nul_list(self._m("diff", "--name-status", "--no-renames", "-z",
-                                self.branch, self._call_ref(name)))
-        return [(out[i], out[i + 1]) for i in range(0, len(out) - 1, 2)]
-
-    @staticmethod
-    def _prefix(under: str) -> str:
-        under = under.strip("/")
-        return under + "/" if under else ""
-
-    def changed_files(self, name: str, under: str | None = None) -> list[str]:
-        paths = [p for _, p in self._diff(name)]
-        if under is None:
-            return paths
-        pre = self._prefix(under)
-        return [p[len(pre):] for p in paths if p.startswith(pre)]
-
-    def changed_outside(self, name: str, under: str) -> list[str]:
-        pre = self._prefix(under)
-        return [p for _, p in self._diff(name) if not p.startswith(pre)]
-
-    def merge_call(self, name: str, subject: str, only: list[str] | None = None,
-                   under: str | None = None) -> str | None:
-        ref = self._call_ref(name)
-        if self._m("merge-base", self.branch, ref).strip() != self.head(self.branch):
-            raise GitError(f"{self.branch} moved since start_call({name!r})")
-        changes = self._diff(name)
-        if under is not None:
-            pre = self._prefix(under)
-            changes = [(s, p) for s, p in changes if p.startswith(pre)]
-            if only is not None:
-                only = [pre + o for o in only]
-        if only is not None:
-            wanted = set(only)
-            changes = [(s, p) for s, p in changes if p in wanted]
-        present = [p for s, p in changes if s != "D"]
-        deleted = [p for s, p in changes if s == "D"]
-        try:
-            # Deletions first, so a file replaced by a directory of the same name works.
-            if deleted:
-                self._m("--literal-pathspecs", "rm", "-q", "--pathspec-from-file=-",
-                        "--pathspec-file-nul", input=_nul_join(deleted))
-            if present:
-                self._m("--literal-pathspecs", "checkout", "--pathspec-from-file=-",
-                        "--pathspec-file-nul", ref, input=_nul_join(present))
-            if not self._m("diff", "--cached", "--name-only").strip():
-                return None
-            self._m("commit", "-q", "-m", subject)
-        except GitError:
-            # main must be clean at merge time, so a hard reset restores exactly that state.
-            self._m("reset", "--hard", "-q", "HEAD", check=False)
-            raise
-        return self.head()
-
-    def _park_agent(self) -> None:
-        self._check_agent()
-        self._a("checkout", "-q", "-f", "--detach", self.branch)
-        self._a("clean", "-fdxq")
-
-    def finish_call(self, name: str) -> None:
-        self._park_agent()
-        self._m("branch", "-D", self._call_ref(name), check=False)
-
-    def discard_call(self, name: str) -> None:
-        self.finish_call(name)
-
-    def call_branches(self) -> list[str]:
-        out = self._m("branch", "--list", "call/*", "--format=%(refname:short)")
-        return [b[len("call/"):] for b in out.split() if b]
 
     # ---- tags and remote ------------------------------------------------
     def _tags(self) -> list[str]:
@@ -345,14 +252,11 @@ class Repo:
             self.fetch()
         except GitError as e:
             return GuardResult(False, None, f"fetch failed: {e}")
-        self._park_agent()
-        for b in self.call_branches():
-            self._m("branch", "-D", self._call_ref(b))
         abandoned = None
         live = self.live_prompts()
         if live:
             tag = f"P-{live[-1]:04d}"
-            if self._dirty(self.main) or self.head() != self.head(tag):
+            if self._dirty() or self.head() != self.head(tag):
                 foreign = self._foreign_commits(tag)
                 if foreign:
                     return GuardResult(False, None, "commits not made by the Chronicler: "
@@ -384,12 +288,18 @@ class Repo:
             raise GitError("commits not made by the Chronicler: " + ", ".join(foreign))
         commits = int(self._m("rev-list", "--count", f"{previous}..HEAD").strip())
         rewound = f"rewound/{target}"
+        tagged = self.head(target)
         self._m("tag", rewound)
         self._m("tag", "-d", target)
-        remote = self.has_remote()
-        if remote:
-            self._m("push", "-q", self.remote, f":refs/tags/{target}", f"refs/tags/{rewound}")
+        if self.has_remote():
+            try:
+                # One atomic push, made before master moves: a failure leaves both sides as they were.
+                self._m("push", "-q", "--atomic", f"--force-with-lease={self.branch}", self.remote,
+                        f":refs/tags/{target}", f"refs/tags/{rewound}",
+                        f"{self.head(previous)}:refs/heads/{self.branch}")
+            except GitError:
+                self._m("tag", "-d", rewound)
+                self._m("tag", target, tagged)
+                raise
         self.reset_main(previous)
-        if remote:
-            self._m("push", "-q", "--force-with-lease", self.remote, self.branch)
         return RewindResult(live[-1], previous, commits)

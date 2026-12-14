@@ -1,6 +1,6 @@
 """In-memory stand-in for gitops.Repo: same behavior, no git, no subprocesses (plan 10).
 
-Files of the main and agent folders live on disk as usual; commits, branches and tags live in a model
+Files of the world folder live on disk as usual; commits, branches and tags live in a model
 kept in a registry keyed by the main folder, so two FakeRepo objects on one folder share history.
 """
 from __future__ import annotations
@@ -42,10 +42,9 @@ class _Remote:
 @dataclass
 class _Model:
     commits: dict[str, _Commit] = field(default_factory=dict)
-    refs: dict[str, str] = field(default_factory=dict)        # branches, call/<name>, <remote>/<branch>
+    refs: dict[str, str] = field(default_factory=dict)        # branches, <remote>/<branch>
     tags: dict[str, str] = field(default_factory=dict)
     remote: _Remote | None = None
-    agent_call: str | None = None                             # call branch the agent folder is on
 
 
 _MODELS: dict[Path, _Model] = {}
@@ -132,13 +131,13 @@ class FakeRepo(Repo):
         return _MODELS.setdefault(self.main.resolve(), _Model())
 
     @classmethod
-    def init(cls, main: Path, agent: Path, branch: str = "master", with_remote: bool = False) -> "FakeRepo":
+    def init(cls, main: Path, branch: str = "master", with_remote: bool = False) -> "FakeRepo":
         main = Path(main)
         main.mkdir(parents=True, exist_ok=True)
         (main / ".git").mkdir(exist_ok=True)
         model = _Model(remote=_Remote() if with_remote else None)
         _MODELS[main.resolve()] = model
-        r = cls(main, agent, branch)
+        r = cls(main, branch)
         r.local_dir
         return r
 
@@ -164,6 +163,17 @@ class FakeRepo(Repo):
     def break_remote(self) -> None:
         self._model.remote.broken = True
 
+    def restore_remote(self) -> None:
+        self._model.remote.broken = False
+
+    def advance_remote(self) -> None:
+        remote = self._model.remote
+        parent = remote.commits[remote.refs[self.branch]]
+        c = self._new_commit("elsewhere", parent.tree, parent.sha)
+        del self._model.commits[c.sha]               # only the remote has it
+        remote.commits[c.sha] = c
+        remote.refs[self.branch] = c.sha
+
     def empty_remote(self) -> None:
         self._model.remote = _Remote()
 
@@ -173,12 +183,6 @@ class FakeRepo(Repo):
 
     # ---- safety net: anything that would run git fails loudly ------------
     def _m(self, *args, **kw):
-        raise AssertionError("FakeRepo must not run git")
-
-    def _a(self, *args, **kw):
-        raise AssertionError("FakeRepo must not run git")
-
-    def _commit_all(self, cwd, message):
         raise AssertionError("FakeRepo must not run git")
 
     # ---- model helpers ---------------------------------------------------
@@ -213,13 +217,6 @@ class FakeRepo(Repo):
         sha = self._model.refs.get(self.branch)
         return self._model.commits[sha].tree if sha else {}
 
-    def _agent_tree(self) -> dict[str, bytes]:
-        call = self._model.agent_call
-        sha = self._model.refs.get(self._call_ref(call)) if call else None
-        if sha is None:
-            return self._head_tree()
-        return self._model.commits[sha].tree
-
     def _new_commit(self, message: str, tree: dict[str, bytes], parent: str | None) -> _Commit:
         m = self._model
         digest = hashlib.sha1(repr(sorted(tree.items())).encode("utf-8")).hexdigest()
@@ -247,19 +244,14 @@ class FakeRepo(Repo):
     def tag_date(self, tag: str) -> str:
         return self._resolve(tag).date
 
-    def _dirty(self, cwd) -> bool:
-        cwd = Path(cwd)
-        expected = self._agent_tree() if cwd.resolve() == self.agent.resolve() else self._head_tree()
-        return _read_tree(cwd) != expected
+    def _dirty(self) -> bool:
+        return _read_tree(self.main) != self._head_tree()
 
     def subjects(self, rev_range: str = "HEAD") -> list[str]:
         return [c.subject for c in self._range(rev_range)]
 
     def last_subject(self) -> str:
         return self._resolve("HEAD").subject
-
-    def is_clean(self, agent: bool = False) -> bool:
-        return not self._dirty(self.agent if agent else self.main)
 
     def commit_count(self, rev_range: str) -> int:
         return len(self._range(rev_range))
@@ -272,6 +264,10 @@ class FakeRepo(Repo):
             parent = m.commits[c.parent].tree if c.parent else {}
             parts.append(f"{c.message}\n\n{_diff_trees(parent, c.tree)}")
         return "".join(parts)
+
+    def changed_paths(self, ref: str) -> list[str]:
+        old, new = self._resolve(ref).tree, _read_tree(self.main)
+        return sorted(p for p in set(old) | set(new) if old.get(p) != new.get(p))
 
     # ---- main folder -----------------------------------------------------
     def commit_main(self, subject: str) -> str | None:
@@ -290,108 +286,10 @@ class FakeRepo(Repo):
             raise GitError(f"git diff --no-renames {sha}^ {sha} failed (128): unknown revision {sha}^")
         return _diff_trees(self._model.commits[c.parent].tree, c.tree, paths)
 
-    def restore_tree(self, ref: str, under: str, subject: str) -> str | None:
-        under = under.strip("/") or "."
-        for path in [p for p in _read_tree(self.main) if _under(p, under)]:
-            (self.main / path).unlink()
-        _prune_empty_dirs(self.main if under == "." else self.main / under, keep_root=under == ".")
-        tree = self._resolve(ref).tree
-        wanted = {p: d for p, d in tree.items() if _under(p, under)}
-        if not wanted and under != ".":
-            raise GitError(f"git checkout {ref} -- {under} failed (1): pathspec '{under}' did not match")
-        _write_tree_partial(self.main, wanted)
-        return self.commit_main(subject)
-
     def reset_main(self, ref: str) -> None:
         c = self._resolve(ref)
         self._model.refs[self.branch] = c.sha
         _write_tree(self.main, c.tree)
-
-    # ---- agent folder ----------------------------------------------------
-    def setup_agent_folder(self) -> None:
-        if (self.agent / ".git").exists():
-            return
-        self.agent.mkdir(parents=True, exist_ok=True)
-        (self.agent / ".git").write_text("gitdir: fake\n", encoding="utf-8")
-        _write_tree(self.agent, self._head_tree())
-
-    # ---- call branches ---------------------------------------------------
-    def _check_agent(self) -> None:
-        if not (self.agent / ".git").exists():
-            raise GitError(f"agent folder {self.agent} is not its own worktree")
-
-    def start_call(self, name: str) -> str:
-        self._check_agent()
-        m = self._model
-        head = self._resolve(self.branch)
-        m.refs[self._call_ref(name)] = head.sha
-        m.agent_call = name
-        _write_tree(self.agent, head.tree)
-        return head.sha
-
-    def commit_call(self, message: str) -> str | None:
-        m = self._model
-        if m.agent_call is None:       # the app never commits while parked; real git would commit on a detached HEAD
-            raise GitError("commit_call while the agent folder is parked")
-        ref = self._call_ref(m.agent_call)
-        tip = m.commits[m.refs[ref]]
-        tree = _read_tree(self.agent)
-        if tree == tip.tree:
-            return None
-        c = self._new_commit(message, tree, tip.sha)
-        m.refs[ref] = c.sha
-        return c.sha
-
-    def _diff(self, name: str) -> list[tuple[str, str]]:
-        """Committed differences between the branch and the call branch; never reads the agent folder."""
-        old = self._resolve(self.branch).tree
-        new = self._resolve(self._call_ref(name)).tree
-        return [("A" if p not in old else "D" if p not in new else "M", p)
-                for p in sorted(set(old) | set(new)) if old.get(p) != new.get(p)]
-
-    def merge_call(self, name: str, subject: str, only: list[str] | None = None,
-                   under: str | None = None) -> str | None:
-        head = self._resolve(self.branch)
-        tip = self._resolve(self._call_ref(name))
-        if head.sha not in {c.sha for c in self._chain(tip)}:
-            raise GitError(f"{self.branch} moved since start_call({name!r})")
-        changes = self._diff(name)
-        if under is not None:
-            pre = self._prefix(under)
-            changes = [(s, p) for s, p in changes if p.startswith(pre)]
-            if only is not None:
-                only = [pre + o for o in only]
-        if only is not None:
-            changes = [(s, p) for s, p in changes if p in set(only)]
-        tree = dict(head.tree)
-        for path in [p for s, p in changes if s == "D"]:   # deletions first: a file may become a directory
-            del tree[path]
-            (self.main / path).unlink(missing_ok=True)
-            for parent in Path(path).parents:               # git rm leaves no empty directory behind
-                d = self.main / parent
-                if parent == Path(".") or any(d.iterdir()):
-                    break
-                d.rmdir()
-        added = {p: tip.tree[p] for s, p in changes if s != "D"}
-        tree.update(added)
-        _write_tree_partial(self.main, added)
-        if tree == head.tree:
-            return None
-        c = self._new_commit(subject, tree, head.sha)
-        self._model.refs[self.branch] = c.sha
-        return c.sha
-
-    def _park_agent(self) -> None:
-        self._check_agent()
-        _write_tree(self.agent, self._head_tree())
-        self._model.agent_call = None
-
-    def finish_call(self, name: str) -> None:
-        self._park_agent()
-        self._model.refs.pop(self._call_ref(name), None)
-
-    def call_branches(self) -> list[str]:
-        return sorted(r[len("call/"):] for r in self._model.refs if r.startswith("call/"))
 
     # ---- tags and remote -------------------------------------------------
     def _tags(self) -> list[str]:
@@ -455,14 +353,11 @@ class FakeRepo(Repo):
             self.fetch()
         except GitError as e:
             return GuardResult(False, None, f"fetch failed: {e}")
-        self._park_agent()
-        for b in self.call_branches():
-            m.refs.pop(self._call_ref(b), None)
         abandoned = None
         live = self.live_prompts()
         if live:
             tag = f"P-{live[-1]:04d}"
-            if self._dirty(self.main) or self.head() != self.head(tag):
+            if self._dirty() or self.head() != self.head(tag):
                 foreign = self._foreign_commits(tag)
                 if foreign:
                     return GuardResult(False, None, "commits not made by the Chronicler: "
@@ -471,7 +366,6 @@ class FakeRepo(Repo):
                 abandoned = f"abandoned/{self.head()[:8]}"
                 m.tags[abandoned] = self.head()
                 self.reset_main(tag)
-                self._park_agent()          # a parked agent folder is clean at any branch position
         if not self.has_remote():
             return GuardResult(True, abandoned, None)
         remote = m.refs.get(f"{self.remote}/{self.branch}")
@@ -494,15 +388,19 @@ class FakeRepo(Repo):
             raise GitError("commits not made by the Chronicler: " + ", ".join(foreign))
         commits = self.commit_count(f"{previous}..HEAD")
         rewound = f"rewound/{target}"
+        remote = m.remote
+        if remote is not None:          # the atomic push fails as a whole, so nothing local has changed either
+            if remote.broken:
+                raise GitError(f"git push failed (128): unable to access the remote repository {self.remote}")
+            if remote.refs.get(self.branch) != m.refs.get(f"{self.remote}/{self.branch}"):
+                raise GitError(f"git push failed (1): ! [rejected] {self.branch} (stale info)")
         m.tags[rewound] = self.head()
         del m.tags[target]
-        remote = m.remote
+        self.reset_main(previous)
         if remote is not None:
             self._copy_history(m.tags[rewound], m.commits, remote.commits)
             remote.tags.pop(target, None)
             remote.tags[rewound] = m.tags[rewound]
-        self.reset_main(previous)
-        if remote is not None:
             head = self.head()
             self._copy_history(head, m.commits, remote.commits)
             remote.refs[self.branch] = head

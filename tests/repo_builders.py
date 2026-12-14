@@ -10,28 +10,26 @@ from src.textio import write_text
 
 
 def build_genesis_repo(repo_cls: type[Repo], world: Path, tmp_path: Path, with_remote: bool = True,
-                       main: Path | None = None, agent: Path | None = None) -> Repo:
-    """A repo with the world committed as `genesis`, tagged P-0001, pushed, and the agent folder set up."""
+                       main: Path | None = None) -> Repo:
+    """A repo with the world committed as `genesis`, tagged P-0001 and pushed."""
     main = main or tmp_path / "main"
-    agent = agent or tmp_path / "agent"
     if repo_cls is Repo:
         if with_remote:
             remote = tmp_path / "remote.git"
             subprocess.run(["git", "init", "-q", "--bare", "-b", "master", str(remote)], check=True)
             subprocess.run(["git", "clone", "-q", str(remote), str(main)], check=True)
             subprocess.run(["git", "config", "core.autocrlf", "false"], cwd=main, check=True)
-            r = Repo(main, agent)
+            r = Repo(main)
         else:
-            r = Repo.init(main, agent)
+            r = Repo.init(main)
     else:
         from tests.fake_repo import FakeRepo
         assert repo_cls is FakeRepo, repo_cls
-        r = FakeRepo.init(main, agent, with_remote=with_remote)
+        r = FakeRepo.init(main, with_remote=with_remote)
     shutil.copytree(world, main, dirs_exist_ok=True)
     r.commit_main("genesis")
     r.tag_prompt(1)
     r.push_prompt(1)
-    r.setup_agent_folder()
     return r
 
 
@@ -66,6 +64,23 @@ class Tamper:
             self.repo.break_remote()
         else:
             self._git("remote", "set-url", self.repo.remote, str(self.tmp_path / "nowhere.git"))
+
+    def restore_remote(self) -> None:
+        """The broken remote can be reached again."""
+        if hasattr(self.repo, "restore_remote"):
+            self.repo.restore_remote()
+        else:
+            self._git("remote", "set-url", self.repo.remote, str(self.tmp_path / "remote.git"))
+
+    def advance_remote(self) -> None:
+        """A commit on the remote branch that this repository has not fetched."""
+        if hasattr(self.repo, "advance_remote"):
+            self.repo.advance_remote()
+        else:
+            bare, branch = self.tmp_path / "remote.git", self.repo.branch
+            sha = subprocess.run(["git", "commit-tree", f"{branch}^{{tree}}", "-p", branch, "-m", "elsewhere"],
+                                 cwd=bare, check=True, capture_output=True, text=True).stdout.strip()
+            self._git("update-ref", f"refs/heads/{branch}", sha, cwd=bare)
 
     def empty_remote(self) -> None:
         """The remote exists but holds no branch."""

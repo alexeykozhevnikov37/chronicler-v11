@@ -20,19 +20,29 @@ def test_world_id_needs_letters():
 
 def test_list_and_clean(tmp_path, world, git_env, repo_cls):
     s = Settings(worlds_home=tmp_path)
-    done = repo_cls.init(tmp_path / "testia", tmp_path / ".agents/testia")
+    done = repo_cls.init(tmp_path / "testia")
     shutil.copytree(world, done.main, dirs_exist_ok=True)
     done.commit_main("genesis"); done.tag_prompt(1)
-    half = repo_cls.init(tmp_path / "half", tmp_path / ".agents/half")
+    half = repo_cls.init(tmp_path / "half")
     (half.local_dir / GENESIS_MARKER).write_text("", encoding="utf-8")
     (tmp_path / "notes").mkdir()
-    (tmp_path / ".agents/half").mkdir(parents=True, exist_ok=True)
     got = list_worlds(s)
     assert [(w.id, w.name, w.date) for w in got] == [("testia", "Testia", "100-01-01")]
     assert isinstance(got[0], WorldEntry) and len(got[0].changed) == 10
     assert clean_unfinished(s) == ["half"] and not (tmp_path / "half").exists()
-    assert not (tmp_path / ".agents/half").exists()
     assert (tmp_path / "notes").exists() and (tmp_path / "testia").exists()
+
+
+def test_locked_world_is_listed_as_blocked(tmp_path, world, git_env, repo_cls):
+    s = Settings(worlds_home=tmp_path)
+    repo = repo_cls.init(tmp_path / "testia")
+    shutil.copytree(world, repo.main, dirs_exist_ok=True)
+    repo.commit_main("genesis"); repo.tag_prompt(1)
+    assert [w.blocked for w in list_worlds(s)] == [""]
+    with repo.lock():
+        [entry] = list_worlds(s)
+        assert entry.id == "testia" and "pid=" in entry.blocked
+    assert [w.blocked for w in list_worlds(s)] == [""]
 
 
 def test_list_worlds_missing_home(tmp_path):
