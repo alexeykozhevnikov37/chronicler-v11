@@ -23,7 +23,7 @@ from .tools import WorldTools
 
 STEP_SCHEMA = _obj(headline=_STR, narrative=_STR)
 
-_FAILURES = {
+FAILURES = {   # why a call failed, for the user; Explore says the same
     "turn_limit": "The Chronicler did not finish within its turns.",
     "invalid_answer": "The Chronicler's answer was still invalid after its corrections.",
     "lint": "The world's files were still wrong after the Chronicler's revisions.",
@@ -102,7 +102,7 @@ def run_step(app: App, span: Span, *, decree: str | None = None, notes: list[tup
                                        reset=reset)
     except CallFailed as e:
         repo.reset_main(base)
-        raise StepError(_FAILURES[e.reason].format(detail=e.detail)) from e
+        raise StepError(FAILURES[e.reason].format(detail=e.detail)) from e
 
     headline, narrative = answer["headline"], answer["narrative"]
     try:

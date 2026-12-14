@@ -332,7 +332,7 @@ No time passes. The user's text cannot be empty. One Chronicler call with tools 
 - When it cannot tell what the question is about, it may call `clarify` once.
 - The final message is one JSON object: `reply` (at most `Limits.reply_words`, 800 words; in the world's voice and the register, §9) and `established`, a list of the details it newly wrote, each one line. The response shows the reply and then the list under "Newly established:".
 
-After the call the app lints as in a step. If the model changed a knowledge file, `current.md` or the history, the app commits (the read counts with it), takes a prompt number, tags and pushes; Undo then takes this Explore back. If it changed none of them, nothing is committed, the message takes no prompt, and the reads of the call wait for the next commit (§5.4).
+After the call the app lints as in a step. `established` is non-empty exactly when the call changed a knowledge file, `current.md` or the history; a mismatch is sent back as a lint error. If the call changed one of them, the app commits (the read counts with it), takes a prompt number, tags and pushes; Undo then takes this Explore back. The commit subject is `[<world>] P-NNNN <date> | Explore`, and no chronicle entry is written. If it changed none of them, nothing is committed, the message takes no prompt, and the reads of the call wait for the next commit (§5.4). When writing, committing or tagging fails, the tree is reset to the last tag and the user is told why. When only the push fails, the result stays saved: the response is shown with a warning that gives the git error and asks the user to push with git before the next action.
 
 ### 8.6 A call that fails
 
