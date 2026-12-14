@@ -6,6 +6,7 @@ from src.blocks import Choice, ChoiceBlock
 from src.gitops import GitError
 from src.messages import Part
 from src.session import Status
+from src.ui.actions_view import ChoiceBlockWidget
 
 
 def test_panel_header_and_selection(qtbot, world_view, fake_session):
@@ -168,6 +169,38 @@ def test_no_waiting_text_while_a_block_waits(qtbot, world_view, fake_session):
     qtbot.waitUntil(lambda: world_view.waiting_label.text() == "The Chronicler weighs your answer...")
     fake_session.block.set()
     qtbot.waitUntil(lambda: not world_view._acting)
+
+
+def test_one_inquiry_block_when_an_older_message_is_selected(qtbot, world_view, fake_session):
+    gate = threading.Event()
+
+    def observe(span, ask):
+        m = fake_session._add("observe", "Observe")
+        m.state = "running"
+        fake_session.progress({"kind": "message", "id": m.id})
+        gate.wait(5)
+        m.parts.append(Part("block", block=INQUIRY.to_dict()))
+        fake_session.progress({"kind": "message", "id": m.id})
+        ask(INQUIRY)
+        m.state = "done"
+        return m
+
+    fake_session.observe = observe
+    rows = world_view.panel.list
+    world_view.actions.run_observe(None)
+    qtbot.waitUntil(lambda: rows.count() == 4)
+    rows.setCurrentRow(0)
+    gate.set()
+    qtbot.waitUntil(lambda: world_view._awaiting)
+    rows.setCurrentRow(3)
+    blocks = [w for w in world_view.message_view.widgets if isinstance(w, ChoiceBlockWidget)]
+    try:
+        assert len(blocks) == 1 and not blocks[0].is_read_only()
+        _answer(qtbot, world_view, blocks[0])
+    finally:   # a worker left waiting would make the window ask, modally, whether to close
+        world_view.runner.stop(lambda: None)
+        world_view.runner.join(5)
+        qtbot.waitUntil(lambda: not world_view.runner.busy)
 
 
 def test_no_waiting_text_while_a_question_waits(qtbot, world_view, actions, fake_session):

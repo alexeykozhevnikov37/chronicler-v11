@@ -242,6 +242,12 @@ class WorldView(QWidget):
         items = self._items()
         return items[row] if 0 <= row < len(items) else None
 
+    def _has_open_block_part(self) -> bool:
+        """Whether the last message holds a block without a choice; the view builds its widget from it."""
+        last = self._last()
+        return last is not None and any(
+            part.type == "block" and part.block is not None and part.chosen is None for part in last.parts)
+
     def _is_last_selected(self) -> bool:
         return self.panel.list.currentRow() == self.panel.list.count() - 1
 
@@ -356,7 +362,7 @@ class WorldView(QWidget):
         if isinstance(obj, ChoiceBlock):
             self.message_view.pending = None
             self._render()
-            if self.message_view.open_block() is None:   # the session has not put it in the message
+            if not self._has_open_block_part():   # the session has not put it in the message
                 widget = ChoiceBlockWidget(obj)
                 widget.chosen.connect(self._block_chosen)
                 self.message_view.pending = widget
