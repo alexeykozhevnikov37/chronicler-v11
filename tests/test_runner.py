@@ -1,293 +1,256 @@
+import copy
+import json
+import logging
 from types import SimpleNamespace
 
 import anthropic
 import pytest
 
+from src.calendar import Calendar, parse_date
 from src.config import PROMPT_CACHE_TTL, Limits
-from src.runner import CUT_OFF_STUB, AgentSession, CallFailed, Stopped
-from src.tools import STABLE_FILES, ToolBox, minimal_set
+from src.inputs import world_block
+from src.logs import _logger
+from src.prompts import compose_system
+from src.runner import (CUT_OFF_REPORT, CUT_OFF_STUB, CUT_OFF_TOOL, WRITTEN_STUB, CallFailed, Conversation, Stopped,
+                        Usage)
+from src.tools import WorldTools
 from tests.fakes import FakeClient, response, text, tool
 
-
-def box(world, role="factions", mode="tick", own=("factions/karth.md",)):
-    return ToolBox(role, world, minimal_set(role, list(own), []), mode, Limits())
-
-
-def test_inserted_first_call_and_request_shape(world):
-    c = FakeClient([response(text("log: ok"))])
-    s = AgentSession(c, "m", "SYS", box(world), Limits(), effort="low")
-    assert s.start("Your brief") == "log: ok"
-    kw = c.calls[0]
-    assert kw["messages"][1]["content"][0]["name"] == "read_necessary_files"
-    assert not kw["messages"][2]["content"][0]["content"].startswith("=== world.yaml ===")
-    assert kw["system"][0]["cache_control"] == {"type": "ephemeral", "ttl": PROMPT_CACHE_TTL}
-    assert "tool_choice" not in kw
-    assert kw["output_config"] == {"effort": "low"} and kw["max_tokens"] == 16000
+CAL = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
+SCHEMA = {"type": "object", "properties": {"ok": {"type": "boolean"}}, "required": ["ok"],
+          "additionalProperties": False}
+DONE = '{"ok": true}'
+LANDS = "# Lands\nThe regions of Testia and their nature.\n\nKarth is a walled city.\n"
 
 
-def test_no_effort_no_output_config(world):
-    c = FakeClient([response(text("log: ok"))])
-    AgentSession(c, "m", "S", box(world), Limits()).start("B")
-    assert "output_config" not in c.calls[0] and c.calls[0]["cache_control"] == {"type": "ephemeral"}
+def step_tools(world, limits=None):
+    return WorldTools(world, "step", limits or Limits(), CAL, parse_date("100-06-30"), 2)
 
 
-def test_output_schema_merged_with_effort(world):
-    schema = {"type": "object", "properties": {}, "required": [], "additionalProperties": False}
-    c = FakeClient([response(text("{}")), response(text("{}"))])
-    AgentSession(c, "m", "S", box(world), Limits(), effort="low", output_schema=schema).start("B")
-    assert c.calls[0]["output_config"] == {
-        "effort": "low", "format": {"type": "json_schema", "schema": schema}}
-    c2 = FakeClient([response(text("{}"))])
-    AgentSession(c2, "m", "S", box(world), Limits(), output_schema=schema).start("B")
-    assert c2.calls[0]["output_config"] == {"format": {"type": "json_schema", "schema": schema}}
-    assert all(t["strict"] is True for t in c2.calls[0]["tools"])
+def conversation(world, responder, limits=None, **kwargs):
+    limits = limits or Limits()
+    kwargs.setdefault("tools", step_tools(world, limits))
+    return Conversation(FakeClient(responder), "m", "SYS", limits, **kwargs)
 
 
-def test_inline_minimal(world):
-    c = FakeClient([response(text("log: ok"))])
-    AgentSession(c, "m", "S", box(world), Limits(), inline_minimal=True).start("B")
-    m = c.calls[0]["messages"]
-    assert len(m) == 1 and "=== world.yaml ===" not in m[0]["content"]
-    assert "=== factions/karth.md ===" in m[0]["content"]
+def final():
+    return response(text(DONE))
 
 
-def test_parallel_tools_one_result_message_and_errors(world):
-    c = FakeClient([response(tool("read_files", {"paths": ["factions/velm.md"]}, "a"),
-                             tool("write_files", {"files": [{"path": "canon/general.md", "content": "x"}]}, "b"),
-                             stop="tool_use"),
-                    response(text("log: ok"))])
-    s = AgentSession(c, "m", "S", box(world), Limits()); s.start("B")
-    results = c.calls[1]["messages"][-1]["content"]
-    assert [r["tool_use_id"] for r in results] == ["a", "b"]
-    assert not results[0].get("is_error") and results[1]["is_error"]
+def use(name, args, id="a", stop="tool_use"):
+    return response(tool(name, args, id), stop=stop)
 
 
-def test_list_files_is_dispatched_and_not_logged(world):
-    c = FakeClient([response(tool("list_files", {"folder": "factions"}, "a"),
-                             tool("list_files", {"folder": "canon"}, "b"),
-                             tool("list_files", {}, "c"), stop="tool_use"),
-                    response(text("log: ok"))])
-    b = box(world); AgentSession(c, "m", "S", b, Limits()).start("B")
-    r = c.calls[1]["messages"][-1]["content"]
-    assert "factions/karth.md | Karth | state" in r[0]["content"] and not r[0].get("is_error")
-    assert r[1]["is_error"] and r[2]["is_error"]
-    assert "list_files" in [t["name"] for t in c.calls[0]["tools"]]
-    assert b.read_log == []
+def results(conv, request=1):
+    return conv.client.calls[request]["messages"][-1]["content"]
 
 
-def test_write_result_unknown_tool_and_bad_input(world):
-    c = FakeClient([response(tool("write_files", {"files": [{"path": "factions/new.md", "content": "x"}]}, "a"),
-                             tool("nope", {}, "b"),
-                             tool("read_files", {"paths": 5}, "c"),
-                             tool("read_files", "str", "d"),
-                             stop="tool_use"),
-                    response(text("log: ok"))])
-    b = box(world); AgentSession(c, "m", "S", b, Limits()).start("B")
-    r = c.calls[1]["messages"][-1]["content"]
-    assert r[0]["content"] == "written factions/new.md" and b.written == ["factions/new.md"]
-    assert all(x["is_error"] for x in r[1:])
+def write(path="knowledge/lands.md", content=LANDS):
+    return {"files": [{"path": path, "content": content}]}
 
 
-def test_cut_off_tool_call_runs_nothing(world):
-    c = FakeClient([response(tool("write_files", {"files": [{"path": "factions/new.md"}]}, "a"), stop="max_tokens"),
-                    response(text("log: ok"))])
-    b = box(world); AgentSession(c, "m", "S", b, Limits()).start("B")
-    assert b.written == [] and "cut off" in c.calls[1]["messages"][-1]["content"][0]["content"]
+@pytest.fixture
+def prompts_tools(world, prompts):
+    return compose_system(prompts, "step", "SI"), world_block(world), step_tools(world)
 
 
-def test_cut_off_write_leaves_the_history(world):
-    cut = tool("write_files", {"files": [{"path": "factions/new.md", "content": "x" * 500}]}, "a")
-    c = FakeClient([response(cut, stop="max_tokens"), response(text("log: ok"))])
-    AgentSession(c, "m", "S", box(world), Limits()).start("B")
-    assert cut.input == {"files": []}
-    assert "cut off" in c.calls[1]["messages"][-1]["content"][0]["content"]
+@pytest.fixture
+def records():
+    got = []
+    handler = logging.Handler()
+    handler.emit = got.append
+    level = _logger.level
+    _logger.addHandler(handler)
+    _logger.setLevel(logging.INFO)
+    yield got
+    _logger.removeHandler(handler)
+    _logger.setLevel(level)
+
+
+def messages_of(records, prefix):
+    return [r.getMessage() for r in records if r.getMessage().startswith(prefix)]
+
+
+def test_request_has_three_cache_breakpoints(prompts_tools):
+    system, block, tools = prompts_tools
+    client = FakeClient([final()])
+    Conversation(client, "m", system, Limits(), tools=tools, world_context=block).ask("Go.", SCHEMA)
+    kwargs = client.calls[0]
+    assert [b["text"] for b in kwargs["system"]] == [system, block]
+    assert all(b["cache_control"] == {"type": "ephemeral", "ttl": "1h"} for b in kwargs["system"])
+    assert PROMPT_CACHE_TTL == "1h" and kwargs["cache_control"] == {"type": "ephemeral"}
+    assert kwargs["tools"] == tools.schemas() and "tool_choice" not in kwargs
+    assert kwargs["messages"] == [{"role": "user", "content": "Go."}]
+    assert kwargs["max_tokens"] == Limits().max_tokens
+
+
+def test_without_tools_and_world_context(world):
+    client = FakeClient([final()])
+    Conversation(client, "m", "SYS", Limits(), max_tokens=123).ask("Go.", SCHEMA)
+    kwargs = client.calls[0]
+    assert "tools" not in kwargs and len(kwargs["system"]) == 1 and kwargs["max_tokens"] == 123
+
+
+def test_output_config_carries_effort_and_a_clean_schema(world):
+    schema = {"type": "object", "required": ["n"], "additionalProperties": False,
+              "properties": {"n": {"type": "integer", "minimum": 0}}}
+    conv = conversation(world, [final()], effort="low")
+    conv.ask("Go.", schema)
+    config = conv.client.calls[0]["output_config"]
+    assert config["effort"] == "low" and config["format"]["type"] == "json_schema"
+    assert "minimum" not in config["format"]["schema"]["properties"]["n"]
+    assert schema["properties"]["n"]["minimum"] == 0
+    plain = conversation(world, [final()])
+    plain.ask("Go.", SCHEMA)
+    assert plain.client.calls[0]["output_config"] == {"format": {"type": "json_schema", "schema": SCHEMA}}
 
 
 def test_requests_are_streamed(world):
-    c = FakeClient([response(text("log: ok"))])
-    assert not hasattr(c.messages, "create")
-    assert AgentSession(c, "m", "S", box(world), Limits()).start("B") == "log: ok"
-    assert len(c.calls) == 1
+    conv = conversation(world, [final()])
+    assert not hasattr(conv.client.messages, "create")
+    assert conv.ask("Go.", SCHEMA) == DONE
 
 
-def test_cut_off_answer_fails_after_the_cap(world):
-    c = FakeClient(lambda kw: response(text("{"), stop="max_tokens"))
+def test_tool_loop_returns_the_final_text(world):
+    conv = conversation(world, [use("read_files", {"paths": ["knowledge/lands.md"]}), final()])
+    assert conv.ask("Go.", SCHEMA) == DONE
+    assert conv.tool_counts == {"read_files": 1} and conv.turns == 2
+    assert "Karth is a walled city" in results(conv)[0]["content"] and not results(conv)[0].get("is_error")
+    assert conv.model_seconds >= 0
+
+
+def test_written_content_leaves_the_conversation(world):
+    conv = conversation(world, [use("write_files", write()), final()])
+    conv.ask("Go.", SCHEMA)
+    block = conv.messages[1]["content"][0]
+    assert block.input["files"] == [{"path": "knowledge/lands.md",
+                                     "content": WRITTEN_STUB.format(chars=len(LANDS))}]
+    assert conv.client.calls[1]["messages"][1]["content"][0].input == block.input
+    assert (world / "knowledge" / "lands.md").read_text(encoding="utf-8") == LANDS
+
+
+def test_refused_write_keeps_its_text_and_is_an_error_result(world, records):
+    conv = conversation(world, [use("write_files", write("world.yaml", "y" * 300)), final()], label="step")
+    conv.ask("Go.", SCHEMA)
+    assert results(conv)[0]["is_error"] and "not a writable path" in results(conv)[0]["content"]
+    assert conv.messages[1]["content"][0].input["files"][0]["content"] == "y" * 300
+    line, = messages_of(records, "tool error ")
+    assert line.startswith("tool error step tool=write_files reason=Nothing was written.")
+
+
+def test_each_refused_item_of_a_batch_is_logged(world, records):
+    edits = {"edits": [{"path": "knowledge/lands.md", "old_text": "nowhere", "new_text": "x"}]}
+    conv = conversation(world, [response(tool("replace_in_files", edits, "a"),
+                                         tool("read_files", {"paths": ["knowledge/none.md"]}, "b"), stop="tool_use"),
+                                final()], label="step")
+    conv.ask("Go.", SCHEMA)
+    assert [line.split(" reason=")[0] for line in messages_of(records, "tool error ")] == [
+        "tool error step tool=replace_in_files path=knowledge/lands.md",
+        "tool error step tool=read_files path=knowledge/none.md"]
+
+
+def test_parallel_tools_answer_in_one_message_and_bad_calls_are_errors(world):
+    conv = conversation(world, [response(tool("nope", {}, "a"), tool("read_files", {"paths": 5}, "b"),
+                                         tool("read_files", "str", "c"),
+                                         tool("list_files", {"folder": "knowledge"}, "d"), stop="tool_use"),
+                                final()])
+    conv.ask("Go.", SCHEMA)
+    got = results(conv)
+    assert [r["tool_use_id"] for r in got] == ["a", "b", "c", "d"]
+    assert [bool(r.get("is_error")) for r in got] == [True, True, True, False]
+    assert conv.tool_counts == {"nope": 1, "read_files": 2, "list_files": 1}
+
+
+def test_a_tool_use_without_tools_is_an_error(world):
+    conv = conversation(world, [use("read_files", {"paths": []}), final()], tools=None)
+    conv.ask("Go.", SCHEMA)
+    assert results(conv)[0]["is_error"]
+
+
+def test_cut_off_tool_call_is_not_run_and_third_cut_off_fails(world):
+    cut = tool("write_files", write("knowledge/new.md", "x" * 500), "a")
+    conv = conversation(world, [response(cut, stop="max_tokens"), final()])
+    conv.ask("Go.", SCHEMA)
+    assert not (world / "knowledge" / "new.md").exists()
+    assert results(conv) == [{"type": "tool_result", "tool_use_id": "a", "content": CUT_OFF_TOOL, "is_error": True}]
+    assert cut.input == {"files": []} and conv.tool_counts == {"write_files": 1}
+
+    again = conversation(world, lambda kw: response(copy.deepcopy(cut), stop="max_tokens"))
     with pytest.raises(CallFailed) as e:
-        AgentSession(c, "m", "S", box(world), Limits()).start("B")
-    assert e.value.reason == "cut_off"
-    assert len(c.calls) == Limits().cut_off_retries + 1
+        again.ask("Go.", SCHEMA)
+    assert e.value.reason == "cut_off" and len(again.client.calls) == Limits().cut_off_retries + 1
 
 
-def test_cut_off_tool_call_counts_toward_the_cap(world):
-    call = tool("write_files", {"files": [{"path": "factions/new.md", "content": "x\n"}]}, "a")
-    c = FakeClient(lambda kw: response(call, stop="max_tokens"))
+def test_cut_off_answer_is_asked_again(world):
+    conv = conversation(world, [response(text('{"ok": tr'), stop="max_tokens"), final()])
+    assert conv.ask("Go.", SCHEMA) == DONE
+    assert conv.client.calls[1]["messages"][-2:] == [
+        {"role": "assistant", "content": [{"type": "text", "text": CUT_OFF_STUB}]},
+        {"role": "user", "content": CUT_OFF_REPORT}]
+
+
+def test_turn_limit(world):
+    limits = Limits(max_turns=3)
+    conv = conversation(world, lambda kw: use("read_files", {"paths": []}), limits=limits)
     with pytest.raises(CallFailed) as e:
-        AgentSession(c, "m", "S", box(world), Limits()).start("B")
-    assert e.value.reason == "cut_off"
-    assert len(c.calls) == Limits().cut_off_retries + 1
+        conv.ask("Go.", SCHEMA)
+    assert e.value.reason == "turn_limit" and len(conv.client.calls) == 3
 
 
-def test_one_batch_is_one_turn(world):
-    files = [{"path": f"factions/b{i}.md", "content": "x\n"} for i in range(25)]
-    c = FakeClient([response(tool("write_files", {"files": files}, "a"), stop="tool_use"),
-                    response(text("log: ok"))])
-    sess = AgentSession(c, "m", "S", box(world), Limits())
-    sess.start("B")
-    assert sess.turns == 2 and len(sess.box.written) == 25
-
-
-def test_written_text_leaves_the_history_after_the_turn(world):
-    ok = {"path": "factions/new.md", "content": "x" * 300}
-    c = FakeClient([response(tool("write_files", {"files": [ok]}, "a"), stop="tool_use"),
-                    response(text("log: ok"))])
-    sess = AgentSession(c, "m", "S", box(world), Limits())
-    sess.start("B")
-    sent = c.calls[1]["messages"][-2]["content"][0].input["files"][0]
-    assert sent["path"] == "factions/new.md" and "300 characters" in sent["content"] and "x" * 10 not in sent["content"]
-    assert (world / "factions/new.md").read_text(encoding="utf-8").startswith("x" * 300)
-
-
-def test_a_refused_write_keeps_its_text_in_the_history(world):
-    bad = {"path": "population/x.md", "content": "y" * 300}
-    c = FakeClient([response(tool("write_files", {"files": [bad]}, "a"), stop="tool_use"),
-                    response(text("log: ok"))])
-    AgentSession(c, "m", "S", box(world), Limits()).start("B")
-    assert c.calls[1]["messages"][-1]["content"][0]["is_error"]
-    assert c.calls[1]["messages"][-2]["content"][0].input["files"][0]["content"] == "y" * 300
-
-
-def test_every_request_logs_its_token_split(world, caplog):
-    import logging
-    from src.logs import _logger
-    u = SimpleNamespace(input_tokens=1, output_tokens=5, cache_read_input_tokens=20, cache_creation_input_tokens=300)
-    c = FakeClient([response(tool("read_files", {"paths": []}, "a"), stop="tool_use", usage=u),
-                    response(text("log: ok"), usage=u)])
-    records = []
-    h = logging.Handler(); h.emit = records.append
-    _logger.addHandler(h); _logger.setLevel(logging.INFO)
-    try:
-        AgentSession(c, "m", "S", box(world), Limits()).start("B")
-    finally:
-        _logger.removeHandler(h)
-    lines = [r.getMessage() for r in records if r.getMessage().startswith("request ")]
-    assert lines == ["request factions turn=1 input=1 cache_read=20 cache_write=300 total_input=321 output=5 tools=read_files",
-                     "request factions turn=2 input=1 cache_read=20 cache_write=300 total_input=321 output=5"]
-
-
-def _request_lines(run):
-    import logging
-    from src.logs import _logger
-    records = []
-    h = logging.Handler(); h.emit = records.append
-    _logger.addHandler(h); _logger.setLevel(logging.INFO)
-    try:
-        run()
-    finally:
-        _logger.removeHandler(h)
-    return [r.getMessage() for r in records if r.getMessage().startswith("request ")]
-
-
-def test_session_counts_tools_and_names_them_on_the_request_lines(world):
-    c = FakeClient([response(tool("read_files", {"paths": []}, "a"), tool("read_files", {"paths": []}, "b"),
-                             stop="tool_use"),
-                    response(tool("write_files", {"files": [{"path": "factions/new.md", "content": "x"}]}, "c"),
-                             stop="tool_use"),
-                    response(text("log: ok"))])
-    s = AgentSession(c, "m", "S", box(world), Limits())
-    lines = _request_lines(lambda: s.start("B"))
-    assert s.tool_counts == {"read_files": 2, "write_files": 1}
-    assert lines[0].endswith(" tools=read_files,read_files")
-    assert lines[1].endswith(" tools=write_files[factions/new.md]")
-    assert "tools=" not in lines[2]
-
-
-def test_refused_and_unknown_tools_are_counted(world):
-    c = FakeClient([response(tool("nope", {}, "a"), tool("read_files", {"paths": 5}, "b"), stop="tool_use"),
-                    response(text("log: ok"))])
-    s = AgentSession(c, "m", "S", box(world), Limits()); s.start("B")
-    assert s.tool_counts == {"nope": 1, "read_files": 1}
-
-
-def test_cut_off_tool_uses_are_counted(world):
-    c = FakeClient([response(tool("read_files", {"paths": []}, "a"), stop="max_tokens"),
-                    response(text("log: ok"))])
-    s = AgentSession(c, "m", "S", box(world), Limits()); s.start("B")
-    assert s.tool_counts == {"read_files": 1}
-
-
-def test_cut_off_report_asks_again(world):
-    c = FakeClient([response(text("log: par"), stop="max_tokens"), response(text("log: ok"))])
-    assert AgentSession(c, "m", "S", box(world), Limits()).start("B") == "log: ok"
-    assert c.calls[1]["messages"][-1] == {"role": "user", "content": "Your report was cut off. Return the whole JSON report again."}
-    assert c.calls[1]["messages"][-2] == {"role": "assistant", "content": [{"type": "text", "text": CUT_OFF_STUB}]}
-
-
-def test_turn_limit_refusal_api(world):
-    loop = lambda kw: response(tool("read_files", {"paths": ["factions/velm.md"]}, "x"), stop="tool_use")
+def test_refusal_and_api_failures(world):
     with pytest.raises(CallFailed) as e:
-        AgentSession(FakeClient(loop), "m", "S", box(world), Limits(max_turns=3)).start("B")
-    assert e.value.reason == "turn_limit"
-    with pytest.raises(CallFailed) as e:
-        AgentSession(FakeClient([response(stop="refusal")]), "m", "S", box(world), Limits()).start("B")
+        conversation(world, [response(stop="refusal")]).ask("Go.", SCHEMA)
     assert e.value.reason == "refusal"
 
     class Boom(anthropic.APIError):
-        def __init__(self): Exception.__init__(self, "boom")
+        def __init__(self):
+            Exception.__init__(self, "boom")
 
-    def boom(kw): raise Boom()
+    def boom(kw):
+        raise Boom()
+
     with pytest.raises(CallFailed) as e:
-        AgentSession(FakeClient(boom), "m", "S", box(world), Limits()).start("B")
+        conversation(world, boom).ask("Go.", SCHEMA)
     assert e.value.reason == "api" and "boom" in str(e.value)
+
+
+def test_stop_flag_raises_stopped_before_a_request(world):
+    conv = conversation(world, [], stop=lambda: True)
+    with pytest.raises(Stopped):
+        conv.ask("Go.", SCHEMA)
+    assert conv.client.calls == []
+
+
+def test_on_tool_is_called_with_name_and_args(world):
+    seen = []
+
+    def on_tool(name, args):
+        seen.append((name, json.dumps(args), (world / "knowledge" / "new.md").exists()))
+
+    args = write("knowledge/new.md", "# New\nA new file.\n")
+    conv = conversation(world, [use("write_files", args), final()], on_tool=on_tool)
+    expected = json.dumps(args)
+    conv.ask("Go.", SCHEMA)
+    assert seen == [("write_files", expected, False)]
 
 
 def test_reply_continues_and_usage_sums(world):
     u = SimpleNamespace(input_tokens=10, output_tokens=5, cache_read_input_tokens=None, cache_creation_input_tokens=2)
-    c = FakeClient([response(text("bad"), usage=u), response(text("log: ok"), usage=u)])
-    s = AgentSession(c, "m", "S", box(world), Limits())
-    s.start("B"); assert s.reply("fix it") == "log: ok"
-    assert (s.usage.input, s.usage.output, s.usage.cache_write, s.turns) == (20, 10, 4, 2)
-    assert s.usage.total_input == 24
+    conv = conversation(world, [response(text("bad"), usage=u), response(text(DONE), usage=u)])
+    conv.ask("Go.", SCHEMA)
+    assert conv.reply("fix it") == DONE
+    assert conv.client.calls[1]["messages"][-1] == {"role": "user", "content": "fix it"}
+    assert conv.client.calls[1]["output_config"]["format"]["schema"] == SCHEMA
+    assert (conv.usage.input, conv.usage.output, conv.usage.cache_write, conv.turns) == (20, 10, 4, 2)
+    assert isinstance(conv.usage, Usage) and conv.usage.total_input == 24
 
 
-def test_stop_before_request(world):
-    client = FakeClient([])
-    s = AgentSession(client, "m", "ROLE=factions", box(world), Limits(), stop=lambda: True)
-    with pytest.raises(Stopped):
-        s.start("brief")
-    assert client.calls == []
-
-
-def test_request_sends_a_clean_schema(world):
-    schema = {"type": "object", "required": ["n"], "additionalProperties": False,
-              "properties": {"n": {"type": "integer", "minimum": 0}}}
-    c = FakeClient([response(text("{}"))])
-    AgentSession(c, "m", "S", box(world), Limits(), output_schema=schema).start("B")
-    sent = c.calls[0]["output_config"]["format"]["schema"]
-    assert "minimum" not in sent["properties"]["n"]
-    assert schema["properties"]["n"]["minimum"] == 0
-
-
-def test_the_inserted_first_result_is_the_rendered_minimal_set(world):
-    from src.tools import render_minimal
-    b = box(world)
-    c = FakeClient([response(text("log: ok"))])
-    AgentSession(c, "m", "S", b, Limits()).start("Your brief")
-    rest = {p: t for p, t in b.read_necessary_files().items() if p not in STABLE_FILES}
-    assert c.calls[0]["messages"][2]["content"][0]["content"] == render_minimal(rest)
-
-
-def test_world_files_are_a_second_cached_system_block(world):
-    """world.yaml and canon/general.md are almost constant: they follow the system prompt as a block of their
-    own, each ending in a one-hour breakpoint, and are left out of the inserted result."""
-    from src.tools import render_minimal
-    b = box(world)
-    c = FakeClient([response(text("log: ok"))])
-    AgentSession(c, "m", "SYS", b, Limits()).start("Your brief")
-    system = c.calls[0]["system"]
-    files = b.read_necessary_files()
-    assert [blk["text"] for blk in system] == [
-        "SYS", render_minimal({p: files[p] for p in STABLE_FILES})]
-    assert all(blk["cache_control"] == {"type": "ephemeral", "ttl": PROMPT_CACHE_TTL} for blk in system)
-    assert c.calls[0]["cache_control"] == {"type": "ephemeral"}
-    sent = c.calls[0]["messages"][2]["content"][0]["content"]
-    assert not any(f"=== {p} ===" in sent for p in STABLE_FILES)
+def test_every_request_logs_its_token_split_and_tools(world, records):
+    u = SimpleNamespace(input_tokens=1, output_tokens=5, cache_read_input_tokens=20, cache_creation_input_tokens=300)
+    conv = conversation(world, [response(tool("write_files", write("knowledge/new.md", "# New\nNew.\n"), "a"),
+                                         stop="tool_use", usage=u),
+                                response(text(DONE), usage=u)], label="step")
+    conv.ask("Go.", SCHEMA)
+    split = "input=1 cache_read=20 cache_write=300 total_input=321 output=5"
+    assert messages_of(records, "request ") == [
+        f"request step turn=1 {split} tools=write_files[knowledge/new.md]", f"request step turn=2 {split}"]

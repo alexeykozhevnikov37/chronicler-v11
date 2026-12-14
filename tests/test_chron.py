@@ -1,147 +1,109 @@
-import pytest
+import logging
+import threading
 
-from src.chron import KINDS, ask, context, prompt_path
-from src.config import PROMPTS_DIR
-from src.runner import CallFailed
-from src.state import load_state, save_state
-from tests.fakes import FakeClient, chron_json, payload_of, scripted_agent
+import pytest
+import yaml
+
+from src.chron import ChronEnv, ask, parse_answer
+from src.config import DEFAULT_EFFORT, DEFAULT_MODELS, Limits
+from src.runner import CallFailed, Stopped
+from tests.fakes import FakeClient, final, response, text
 
 SCHEMA = {"type": "object", "properties": {"x": {"type": "integer"}}, "required": ["x"],
           "additionalProperties": False}
+ATTEMPTS = 1 + Limits().answer_corrections
 
 
-def test_ask_validates_corrects_and_logs(app):
-    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({"x": "no"}),
-                                                                           chron_json({"x": 3})]}))
-    events = []
-    app.progress = events.append
-    out = ask(app.env, "span", {"q": 1}, SCHEMA, check=lambda d: [] if d["x"] > 0 else ["x: positive"])
-    assert out == {"x": 3} and events == [{"kind": "chronicler", "call": "span"}]
-    first = app.client.calls[0]
-    assert first["output_config"]["format"]["schema"] == SCHEMA and "tools" not in first
-    assert payload_of(first) == {"q": 1} and app.call_log[-1]["call"] == "span"
-    entry = app.call_log[-1]
-    assert entry["started"] and entry["seconds"] >= 0 and entry["model_seconds"] >= 0
-    assert set(entry["usage"]) == {"input", "output"} and "failed" not in entry
+@pytest.fixture
+def events():
+    return []
 
 
-def test_ask_passes_max_tokens(app):
-    from src.config import Limits
-
-    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({"x": 1}), chron_json({"x": 1})]}))
-    ask(app.env, "span", {}, SCHEMA, max_tokens=32000)
-    ask(app.env, "span", {}, SCHEMA)
-    assert [c["max_tokens"] for c in app.client.calls] == [32000, Limits().max_tokens]
+@pytest.fixture
+def env(prompts, events):
+    return ChronEnv(FakeClient([final({"x": 1})]), DEFAULT_MODELS, DEFAULT_EFFORT, prompts, Limits(), events.append,
+                    threading.Event().is_set, [], "SI")
 
 
-def test_ask_with_a_role_shows_that_agent_as_working(app):
-    app.client = FakeClient(scripted_agent({"chronicler:genesis-economy": lambda kw: [chron_json({"x": 1})]}))
-    events = []
-    app.progress = events.append
-    ask(app.env, "genesis-economy", {}, SCHEMA, role="economy")
-    assert events == [{"kind": "agent", "role": "economy", "mode": "genesis"}]
+def invalid(kw):
+    return response(text("not json"))
 
 
-def test_stopped_passes_through_and_is_logged(app):
-    from src.runner import Stopped
+def test_ask_returns_the_answer_and_records_the_call(env):
+    assert ask(env, "span", {"q": 1}, SCHEMA) == {"x": 1}
+    sent, = env.client.calls
+    assert sent["model"] == DEFAULT_MODELS["span"] and sent["output_config"]["effort"] == "low"
+    assert sent["output_config"]["format"]["schema"] == SCHEMA and "tools" not in sent
+    assert [b["text"] for b in sent["system"]] == ["UNITS=SI\n\nKIND=span\n"]
+    content = sent["messages"][0]["content"]
+    assert content.startswith("Your input:\n\n```yaml\n") and content.endswith("```\n")
+    assert yaml.safe_load(content.split("```yaml\n")[1].split("```")[0]) == {"q": 1}
+    entry, = env.call_log
+    assert set(entry) == {"kind", "started", "seconds", "model_seconds", "usage", "tools"}
+    assert entry["kind"] == "span" and entry["started"] and entry["seconds"] >= 0 and entry["model_seconds"] >= 0
+    assert entry["usage"] == {"input": 0, "output": 0} and entry["tools"] == {}
 
-    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({"x": 1})]}))
-    app.stop.set()
+
+def test_invalid_answer_is_sent_back_then_accepted(env):
+    env.client = FakeClient([final({"x": "no"}), final({"x": -1}), final({"x": 3})])
+    out = ask(env, "span", {}, SCHEMA, check=lambda d: [] if d["x"] > 0 else ["x: positive"])
+    assert out == {"x": 3} and len(env.call_log) == 1
+    second, third = (c["messages"][-1]["content"] for c in env.client.calls[1:])
+    assert "- x: 'no' is not of type 'integer'" in second and "- x: positive" in third
+
+
+def test_three_invalid_answers_fail_and_the_call_runs_once_more(env, caplog):
+    env.client = FakeClient(invalid)
+    with caplog.at_level(logging.WARNING, logger="chronicler"):
+        with pytest.raises(CallFailed) as e:
+            ask(env, "span", {}, SCHEMA)
+    assert e.value.reason == "invalid_answer" and "invalid JSON" in e.value.detail
+    assert len(env.client.calls) == 2 * ATTEMPTS and len(env.call_log) == 2
+    assert [len(c["messages"]) for c in env.client.calls] == 2 * [1, 3, 5]
+    assert all(c["failed"] == "invalid_answer" and c["failed_detail"] for c in env.call_log)
+    assert sum("invalid answer" in r.getMessage() for r in caplog.records) == 2 * ATTEMPTS
+
+
+def test_a_failed_call_that_then_works_returns_the_answer(env):
+    env.client = FakeClient([response(stop="refusal"), final({"x": 2})])
+    assert ask(env, "intake", {}, SCHEMA) == {"x": 2}
+    assert [c.get("failed") for c in env.call_log] == ["refusal", None]
+
+
+def test_stopped_is_not_retried(env):
+    stop = threading.Event()
+    stop.set()
+    env.stop = stop.is_set
     with pytest.raises(Stopped):
-        ask(app.env, "span", {}, SCHEMA)
-    assert app.call_log[-1]["failed"] == "stopped" and app.client.calls == []
+        ask(env, "span", {}, SCHEMA)
+    assert env.client.calls == [] and [c["failed"] for c in env.call_log] == ["stopped"]
 
 
-def test_ask_fails_after_correction(app):
-    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({}) for _ in range(app.env.limits.report_corrections + 1)]}))
-    with pytest.raises(CallFailed):
-        ask(app.env, "span", {}, SCHEMA)
-    assert app.call_log[-1]["failed"] == "invalid_report"
-
-
-def test_ask_failure_keeps_the_validation_errors(app):
-    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({}) for _ in range(app.env.limits.report_corrections + 1)]}))
-    with pytest.raises(CallFailed):
-        ask(app.env, "span", {}, SCHEMA)
-    assert app.call_log[-1]["failed_detail"]
-
-
-def test_ask_logs_every_invalid_answer(app, caplog):
-    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({}) for _ in range(app.env.limits.report_corrections + 1)]}))
-    with caplog.at_level("WARNING", logger="chronicler"):
-        with pytest.raises(CallFailed):
-            ask(app.env, "span", {}, SCHEMA)
-    assert sum("invalid answer" in r.getMessage() for r in caplog.records) == app.env.limits.report_corrections + 1
-
-
-def test_image_block(app):
-    app.client = FakeClient(scripted_agent({"chronicler:genesis-turn": lambda kw: [chron_json({"x": 1})]}))
-    ask(app.env, "genesis-turn", {}, SCHEMA, images=[("image/png", b"\x89PNG")])
-    blocks = app.client.calls[0]["messages"][0]["content"]
-    assert blocks[1]["type"] == "image" and blocks[1]["source"]["media_type"] == "image/png"
-
-
-def test_context_has_no_pause(app):
-    s = load_state(app.main_world); s.paused = {"inquiry": {"question": "q"}}; save_state(app.main_world, s)
-    c = context(app.main_world)
-    assert "paused" not in c["state"] and c["world"]["name"] == "Testia"
-
-
-def test_prompts_exist():
-    for k in KINDS:
-        text = prompt_path(PROMPTS_DIR, k).read_text(encoding="utf-8")
-        assert text.endswith("\n") and text.startswith("# Chronicler") and "Placeholder" not in text
-
-
-def test_roll_tool_validates_and_stays_in_range():
-    import random
-
-    from src.tools import RollTool, ToolError
-
-    r = RollTool(random.Random(1))
-    assert all(2 <= int(r.roll_rnd(2, 6)) <= 6 for _ in range(50)) and r.roll_rnd(4, 4) == "4"
-    for a, b in ((3, 2), (1.5, 2), ("1", 2), (True, 2), (None, 2)):
-        with pytest.raises(ToolError):
-            r.roll_rnd(a, b)
-
-
-def test_roll_tool_loop(app):
-    import random
-
-    from src.tools import RollTool
-    from tests.fakes import response, text, tool
-
-    def script(kw):
-        if len(kw["messages"]) == 1:
-            return response(tool("roll_rnd", {"a": 5, "b": 5}, "t1"), stop="tool_use")
-        return response(text('{"x": 1}'))
-
-    app.client = FakeClient(script)
-    out = ask(app.env, "span", {}, SCHEMA, roll=RollTool(random.Random(0)))
-    first, second = app.client.calls
-    assert out == {"x": 1} and [t["name"] for t in first["tools"]] == ["roll_rnd"]
-    assert second["messages"][-1]["content"][0]["content"] == "5"
-    assert app.call_log[-1]["tools"] == {"roll_rnd": 1}
-
-
-@pytest.mark.parametrize("kind,model", [("span", "claude-haiku-5-5"), ("intake", "claude-haiku-5-5"),
-                                        ("explore_answer", "claude-haiku-5-5"), ("chronicle", "claude-sonnet-5-5")])
-def test_ask_uses_the_model_of_its_kind(app, kind, model):
-    app.client = FakeClient(scripted_agent({f"chronicler:{kind}": lambda kw: [chron_json({"x": 1})]}))
-    ask(app.env, kind, {"q": 1}, SCHEMA)
-    assert app.client.calls[0]["model"] == model
-
-
-def test_unexpected_exception_is_logged_as_failed(app):
-    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: 1 / 0}))
+def test_unexpected_exception_is_recorded_and_not_retried(env):
+    env.client = FakeClient(lambda kw: 1 / 0)
     with pytest.raises(ZeroDivisionError):
-        ask(app.env, "span", {}, SCHEMA)
-    assert app.call_log[-1]["failed"] == "ZeroDivisionError"
+        ask(env, "span", {}, SCHEMA)
+    assert [c["failed"] for c in env.call_log] == ["ZeroDivisionError"]
 
 
-def test_guideline_goes_into_the_first_message_not_the_system_prompt(app):
-    app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({"x": 1})]}))
-    ask(app.env, "span", {"q": 1}, SCHEMA, guideline="Sing it.\n")
-    call = app.client.calls[0]
-    assert call["messages"][0]["content"].startswith("Tone guideline:\n\nSing it.\n\nYour input:")
-    assert "Sing it" not in call["system"][0]["text"]
+def test_progress_event(env, events):
+    env.client = FakeClient([response(stop="refusal"), final({"x": 1})])
+    ask(env, "span", {}, SCHEMA)
+    assert events == [{"kind": "call", "call": "span"}]
+
+
+def test_image_block(env):
+    ask(env, "genesis-sheet", {}, SCHEMA, images=[("image/png", b"\x89PNG")])
+    blocks = env.client.calls[0]["messages"][0]["content"]
+    assert blocks[0]["type"] == "text" and blocks[1]["type"] == "image"
+    assert blocks[1]["source"] == {"type": "base64", "media_type": "image/png", "data": "iVBORw=="}
+
+
+def test_parse_answer():
+    assert parse_answer(' {"x": 1}\n', SCHEMA) == ({"x": 1}, [])
+    assert parse_answer("[1]", SCHEMA) == (None, ["the answer must be a JSON object"])
+    data, errors = parse_answer("{", SCHEMA)
+    assert data is None and errors[0].startswith("invalid JSON")
+    assert parse_answer("{}", SCHEMA)[1] == ["(answer): 'x' is a required property"]
+    assert parse_answer('{"x": 0}', SCHEMA, lambda d: ["x: positive"]) == ({"x": 0}, ["x: positive"])
+    assert parse_answer("{}", SCHEMA, lambda d: d["x"])[1] == ["(answer): 'x' is a required property"]

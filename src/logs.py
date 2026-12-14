@@ -1,4 +1,4 @@
-"""The application log: one rotating file per world with tracebacks and call outcomes (v10 §17.1)."""
+"""The application log: one rotating file per world with tracebacks and call outcomes (§13.1)."""
 import logging
 import sys
 import threading
@@ -61,56 +61,27 @@ def setup_logging(logs_dir: Path, limits: Limits, world: str | None = None) -> P
     return path
 
 
-def call_sections(entry: dict) -> dict[str, list[str]]:
-    """The file lists of a call entry as display strings. The log and the Debug view both draw from this.
-
-    An entry written before these lists existed has no `dossier`, `foreign` or `failed_reads` keys; they read as empty."""
-    minimal = set(entry.get("minimal") or [])
-    reads = entry.get("reads") or []
-    voluntary = []
-    for r in reads:
-        if isinstance(r, dict):
-            path = r.get("path", "")
-            if path not in minimal:
-                voluntary.append(f"{path} ({r.get('class', '')})")
-        else:
-            voluntary.append(str(r))
-    return {
-        "dossier": [f"{d.get('path', '')} ({d.get('reason', '')})" for d in entry.get("dossier") or []],
-        "foreign": [str(p) for p in entry.get("foreign") or []],
-        "voluntary reads": voluntary,
-        "failed reads": [f"{f.get('path', '')}: {f.get('reason', '')}" for f in entry.get("failed_reads") or []],
-    }
-
-
 def call_lines(entry: dict) -> list[tuple[int, str]]:
-    """The lines a finished call puts in the log, as (level, text) pairs: the line of the call (what it was, seconds,
-    tokens, why it failed), its tool counts and file lists on indented lines, one warning per failed read. The log and the Debug view
-    both draw from this, so they show the same text. A moves entry is one line of the files the app moved."""
-    if entry.get("kind") == "moves":
-        moved = "; ".join(f"{k}: {', '.join(entry.get(k) or [])}" for k in ("archived", "revived", "restored"))
-        return [(logging.INFO, f"moves {moved}")]
+    """The lines a finished call puts in the log, as (level, text) pairs: the line of the call (its kind, seconds,
+    tokens, why it failed), then, each only when there is something, on indented lines its tool counts, the files
+    it wrote, the history entries it read and added, and its errors. The log and the Debug view both draw from
+    this, so they show the same text."""
     usage = entry.get("usage") or {}
-    what = entry.get("call") or entry.get("name") or entry.get("kind")
-    line = (f"call {entry.get('kind')} {what} role={entry.get('role', '')} "
-            f"seconds={float(entry.get('seconds') or 0):.1f} tokens={usage.get('input', 0)}/{usage.get('output', 0)}")
+    line = (f"call {entry.get('kind')} seconds={float(entry.get('seconds') or 0):.1f} "
+            f"tokens={usage.get('input', 0)}/{usage.get('output', 0)}")
     if entry.get("failed"):
         detail = entry.get("failed_detail")
         lines = [(logging.WARNING, f"{line} failed={entry['failed']}{f': {detail}' if detail else ''}")]
     else:
         lines = [(logging.INFO, line)]
-    if entry.get("tools"):
-        lines.append((logging.INFO, "  tools: " + "; ".join(f"{n}={c}" for n, c in entry["tools"].items())))
-    sections = call_sections(entry)
-    for title in ("dossier", "foreign", "voluntary reads"):
-        if sections[title]:
-            lines.append((logging.INFO, f"  {title}: {'; '.join(sections[title])}"))
-    for title in ("written", "merged"):
-        if entry.get(title):
-            lines.append((logging.INFO, f"  {title}: {'; '.join(str(p) for p in entry[title])}"))
-    for f in entry.get("failed_reads") or []:
-        lines.append((logging.WARNING, f"read failed role={entry.get('role', '')} path={f.get('path', '')} "
-                                       f"reason={f.get('reason', '')}"))
+    details = [
+        ("tools", "; ".join(f"{n}={c}" for n, c in (entry.get("tools") or {}).items())),
+        ("written", "; ".join(entry.get("written") or [])),
+        ("history read", "; ".join(entry.get("history_read") or [])),
+        ("history added", entry.get("history_added")),
+        *(("error", error) for error in entry.get("errors") or []),
+    ]
+    lines += [(logging.INFO, f"  {title}: {text}") for title, text in details if text]
     return lines
 
 
@@ -120,7 +91,8 @@ def log_call(entry: dict) -> None:
         _logger.log(level, "%s", text)
 
 
-_PATH_TOOLS = {"write_files": ("files", "path"), "replace_in_files": ("edits", "path"), "touch_files": ("paths", None)}
+_PATH_TOOLS = {"write_files": ("files", "path"), "replace_in_files": ("edits", "path"),
+               "delete_files": ("paths", None)}
 
 
 def tool_label(name: str, args) -> str:

@@ -10,7 +10,7 @@ from tests.fake_repo import FakeRepo
 from tests.repo_builders import Tamper, build_genesis_repo
 
 collect_ignore = [
-    "ui", "test_logs.py", "test_runner.py", "test_chron.py", "test_genesis.py", "test_session.py",
+    "ui", "test_genesis.py", "test_session.py",
 ]
 
 
