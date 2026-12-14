@@ -1,9 +1,13 @@
-"""The intake of an Intervention, the choice of a span and the notes (§8.1, §8.2)."""
+"""Observe and Intervene: the intake of an Intervention, the choice of a span and the notes (§8.1, §8.2)."""
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass
 
+from src import step
+
 from . import chron, chronicle, current, knowledge
+from .blocks import Choice, ChoiceBlock
 from .calendar import Calendar, Span, WorldDate, parse_date, within_limits
 from .config import Limits
 from .engine import App
@@ -123,3 +127,24 @@ def write_notes(app: App, notes: list[tuple[str, str | None]], prompt: int) -> l
         lines.append(change.summary)
     write_text(app.world / NOTES, content)
     return lines
+
+
+def _span_for(app: App, span: Span | None, decree: str | None) -> Span:
+    """The user's span, checked, or the Chronicler's choice."""
+    if span is None:
+        return choose_span(app, decree)
+    if error := check_span(app.limits, span, app.calendar, parse_date(load_state(app.world).date)):
+        raise InputRejected(error)
+    return span
+
+
+def run_observe(app: App, span: Span | None,
+                ask_user: Callable[[ChoiceBlock], Choice]) -> step.StepResult:
+    return step.run_step(app, _span_for(app, span, None), ask_user=ask_user)
+
+
+def run_intervene(app: App, text: str, span: Span | None,
+                  ask_user: Callable[[ChoiceBlock], Choice]) -> step.StepResult:
+    stated = intake(app, text)
+    return step.run_step(app, _span_for(app, span, stated.decree), decree=stated.decree, notes=stated.notes,
+                         ask_user=ask_user)

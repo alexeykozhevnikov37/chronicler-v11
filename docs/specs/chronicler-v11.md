@@ -303,7 +303,7 @@ One Chronicler call with tools (§6, §7), covering the whole span, whether it i
    - edits the knowledge base where a fact of it changed, or where something new that will last came into being;
    - applies the decree as a fixed fact;
    - raises an Inquiry when events cross a boundary (§8.4).
-3. **The answer.** The final message is one JSON object, checked against a schema: `headline` (at most `Limits.headline_chars`, 140) and `narrative` (at most `Limits.narrative_words`, 1500 words; §9). An invalid answer is sent back with the errors, at most `Limits.answer_corrections` (2) times.
+3. **The answer.** The final message is one JSON object, checked against a schema: `headline` (one line of 1 to `Limits.headline_chars`, 140, characters) and `narrative` (1 to `Limits.narrative_words`, 1500, words; §9). An invalid answer is sent back with the errors, at most `Limits.answer_corrections` (2) times.
 4. **Lint.** The app lints the working tree (§10). On errors the call continues in the same conversation with the errors, at most `Limits.lint_revisions` (3) times.
 5. **End.** The app writes the chronicle entry, sets `date` and `last_span`, commits everything as one commit, tags `P-NNNN`, pushes when there is a remote, and shows the narrative as the message's response.
 
