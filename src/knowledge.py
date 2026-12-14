@@ -11,7 +11,8 @@ DIR = "knowledge"
 BOUNDARIES = "knowledge/boundaries.md"
 EMPTY_BOUNDARIES = "# Boundaries\nWhat this world deliberately leaves undefined.\n"
 
-_PATH_RE = re.compile(r"knowledge/[a-z0-9-]+\.md")
+_PATH_RE = re.compile(r"knowledge/([a-z0-9-]+)\.md")
+_DEVICE_RE = re.compile(r"con|prn|aux|nul|(com|lpt)[0-9]")   # names Windows takes for devices
 _BOUNDARY_RE = re.compile(r"- \[(b-[0-9]{2,})\] (\S.*)")
 
 
@@ -22,7 +23,8 @@ class Boundary:
 
 
 def is_path(path: str) -> bool:
-    return _PATH_RE.fullmatch(path) is not None
+    m = _PATH_RE.fullmatch(path)
+    return m is not None and not _DEVICE_RE.fullmatch(m.group(1))
 
 
 def paths(world: Path) -> list[str]:

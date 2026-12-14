@@ -110,7 +110,7 @@ Prompt numbers are never reused: the next number is one more than the highest am
 
 ### 5.2 Knowledge base
 
-A folder of Markdown files, `knowledge/<name>.md`. The Chronicler decides which files exist, names them and moves text between them. `<name>` is lower-case letters, digits and `-`.
+A folder of Markdown files, `knowledge/<name>.md`. The Chronicler decides which files exist, names them and moves text between them. `<name>` is lower-case letters, digits and `-`, and not a name Windows takes for a device (`con`, `prn`, `aux`, `nul`, `com0` to `com9`, `lpt0` to `lpt9`).
 
 - **Format:** the first line is `# <Title>`, the second a line of at most `Limits.kb_description_chars` (200) that says what the file covers. The rest is free Markdown.
 - **Caps:** at most `Limits.kb_files` (40) files, each at most `Limits.kb_file_chars` (20,000) characters, and `Limits.kb_total_chars` (200,000) in all. At a cap the Chronicler shortens, merges files, or moves what is over to history, in the same call.
@@ -244,7 +244,7 @@ The model reaches the world only through these tools. Tool schemas are strict. A
 
 There is no tool that changes or deletes a history entry, and none that writes `world.yaml`, `world_notes.md`, `state.yaml`, `history_reads.yaml`, `genesis/` or `chronicle/`.
 
-`write_files` and `replace_in_files` store every file with `\r\n` and `\r` turned into `\n` and with one trailing newline. `read_files` and `history_read` answer item by item: the ones found are in `files` or `entries`, each other one is named with its reason in `errors`, and only the history entries found count as read.
+`write_files` and `replace_in_files` store every file with `\r\n` and `\r` turned into `\n` and with one trailing newline. `read_files` and `history_read` answer item by item: the ones found are in `files` or `entries`, each other one is named with its reason in `errors`, and only the history entries found count as read. No tool follows a link (a symlink or a junction) that leads a path away from its own place in the world: such a path is refused. `delete_files` is all or nothing.
 
 Limits enforced by the tools:
 

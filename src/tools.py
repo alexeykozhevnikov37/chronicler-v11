@@ -21,6 +21,7 @@ _CHRONICLE_RE = re.compile(r"chronicle/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md")
 _FOLDERS = (knowledge.DIR, chronicle.DIR)
 _ENTRY_KEYS = {"about", "from", "to", "summary", "description", "replaces"}
 _STOP_ASKING = "Do not ask again. Steer events away from this boundary."
+_LINKED = "a link leads it away from its place in the world"
 
 _FILE_TOOLS = ("read_files", "list_files", "write_files", "replace_in_files")
 _PAST_TOOLS = ("delete_files", "history_find", "history_read", "history_add")
@@ -213,6 +214,17 @@ class WorldTools:
 
     # files
 
+    def _inside(self, path: str) -> bool:
+        """Whether the path, with every link followed, is still its own place in the world."""
+        try:
+            return (self.world / path).resolve() == self.world.resolve() / path
+        except (OSError, RuntimeError):   # RuntimeError: a symlink loop before Python 3.13
+            return False
+
+    def _require_inside(self, path: str) -> None:
+        if not self._inside(path):
+            raise ToolError(f"{path}: {_LINKED}")
+
     def _is_file(self, path: str) -> bool:
         try:
             return (self.world / path).is_file()
@@ -229,6 +241,8 @@ class WorldTools:
         for path in _strings(args, "paths", self.limits.tool_batch_files):
             if not _readable(path):
                 errors[path] = "not a readable path: a knowledge file, current.md or a chronicle entry"
+            elif not self._inside(path):
+                errors[path] = _LINKED
             elif not self._is_file(path):
                 errors[path] = "no such file"
             else:
@@ -237,13 +251,14 @@ class WorldTools:
 
     def _list_files(self, args: dict) -> str:
         folder = _text(args, "folder")
+        if folder not in _FOLDERS:
+            raise ToolError(f"'folder' must be one of {', '.join(_FOLDERS)}, not {folder!r}")
+        self._require_inside(folder)
         if folder == knowledge.DIR:
             return "\n".join(f"{p} | {knowledge.description(read_text(self.world / p))}"
-                             for p in knowledge.paths(self.world))
-        if folder == chronicle.DIR:
-            found = (f"{folder}/{p.name}" for p in (self.world / folder).glob("*.md"))
-            return "\n".join(sorted(p for p in found if _CHRONICLE_RE.fullmatch(p)))
-        raise ToolError(f"'folder' must be one of {', '.join(_FOLDERS)}, not {folder!r}")
+                             for p in knowledge.paths(self.world) if self._inside(p))
+        found = (f"{folder}/{p.name}" for p in (self.world / folder).glob("*.md"))
+        return "\n".join(sorted(p for p in found if _CHRONICLE_RE.fullmatch(p) and self._inside(p)))
 
     def _write_files(self, args: dict) -> str:
         files = _records(args, "files", ("path", "content"), self.limits.tool_batch_files)
@@ -256,6 +271,8 @@ class WorldTools:
                               "(lower-case letters, digits, '-') or current.md")
             elif path in texts:
                 errors.append(f"{path}: given twice in one batch")
+            elif not self._inside(path):
+                errors.append(f"{path}: {_LINKED}")
             texts[path] = _stored(item["content"])
         if errors:
             raise ToolError("Nothing was written. " + "; ".join(errors))
@@ -300,6 +317,8 @@ class WorldTools:
         """The text of a file after its edits, each applied to the result of the one before."""
         if not _writable(path):
             raise ToolError("not a writable path: a knowledge file or current.md")
+        if not self._inside(path):
+            raise ToolError(_LINKED)
         if not self._is_file(path):
             raise ToolError("no such file")
         text = read_text(self.world / path)
@@ -321,16 +340,38 @@ class WorldTools:
                 errors.append(f"{path}: cannot be deleted")
             elif not knowledge.is_path(path):
                 errors.append(f"{path}: only knowledge files can be deleted")
+            elif not self._inside(path):
+                errors.append(f"{path}: {_LINKED}")
             elif not self._is_file(path):
                 errors.append(f"{path}: no such file")
         if errors:
             raise ToolError("Nothing was deleted. " + "; ".join(errors))
-        for path in paths:
-            (self.world / path).unlink()
-            self._touch(path)
+        self._delete_all(paths)
         return _json({"deleted": paths})
 
+    def _delete_all(self, paths: list[str]) -> None:
+        """Delete every file or, when the file system refuses one, none."""
+        before: dict[str, bytes] = {}
+        path = ""
+        try:
+            for path in paths:
+                file = self.world / path
+                before[path] = file.read_bytes()
+                file.unlink()
+        except OSError as exc:
+            for done, data in before.items():
+                with suppress(OSError):
+                    if not (self.world / done).exists():
+                        (self.world / done).write_bytes(data)
+            raise ToolError(f"Nothing was deleted. {path}: {exc.strerror}") from exc
+        for path in paths:
+            self._touch(path)
+
     # history
+
+    def _history(self) -> list[history.Entry]:
+        self._require_inside(history.PATH)
+        return history.load(self.world)
 
     def _day(self, args: dict, key: str) -> str | None:
         if args.get(key) is None:
@@ -355,13 +396,13 @@ class WorldTools:
             raise ToolError("'limit' must be a whole number")
         if not (about or words.strip() or start or end):
             raise ToolError("history_find needs at least one filter: about, from, to or text")
-        found, left_out = history.find(history.load(self.world), self.cal, about=about, from_=start, to=end,
+        found, left_out = history.find(self._history(), self.cal, about=about, from_=start, to=end,
                                        text=words, limit=max(1, min(limit, self.limits.history_find_max)))
         return _json({"rows": [e.row() for e in found], "left_out": left_out})
 
     def _history_read(self, args: dict) -> str:
         ids = dict.fromkeys(_strings(args, "ids", self.limits.history_read_batch))
-        by_id = {e.id: e for e in history.load(self.world)}
+        by_id = {e.id: e for e in self._history()}
         found = [by_id[i] for i in ids if i in by_id]
         self.reads += [e.id for e in found]
         return _json({"entries": [json.loads(e.to_json()) for e in found],
@@ -377,7 +418,7 @@ class WorldTools:
                             f"{len(self.added)} are recorded and this call adds {len(raws)}.")
         errors = [f"entry {n}: unknown field {k!r}"
                   for n, raw in enumerate(raws, 1) if isinstance(raw, dict) for k in raw if k not in _ENTRY_KEYS]
-        errors += history.check_new(raws, history.load(self.world), self.cal, self.today, self.limits)
+        errors += history.check_new(raws, self._history(), self.cal, self.today, self.limits)
         if errors:
             raise ToolError("Nothing was added. " + "; ".join(errors))
         ids = history.append(self.world, raws, str(self.today), self.prompt) if raws else []
@@ -394,6 +435,7 @@ class WorldTools:
             raise ToolError(f"{boundary!r} was already asked about. {_STOP_ASKING}")
         if len(asked) >= self.limits.inquiries_per_step:
             raise ToolError(f"A step has at most {self.limits.inquiries_per_step} inquiries. {_STOP_ASKING}")
+        self._require_inside(knowledge.BOUNDARIES)
         known = knowledge.parse_boundaries(read_text(self.world / knowledge.BOUNDARIES))
         if boundary not in {b.id for b in known}:
             raise ToolError(f"Unknown boundary: {boundary!r}; {knowledge.BOUNDARIES} has no such line")

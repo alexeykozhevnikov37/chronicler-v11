@@ -1,4 +1,6 @@
 import json
+import os
+from pathlib import Path
 
 import pytest
 
@@ -278,3 +280,70 @@ def test_counts_each_call_by_name(tools):
 def test_unknown_tool_for_kind(world):
     message = refusal(WorldTools(world, "explore", L, CAL, TODAY, 2), "ask_user", {})
     assert message == "Unknown tool: ask_user"
+
+
+def test_write_refuses_a_device_name(tools, world):
+    message = refusal(tools, "write_files", {"files": [{"path": "knowledge/nul.md", "content": "# N\nd"}]})
+    assert "knowledge/nul.md" in message and tools.written == []
+
+
+def test_delete_is_all_or_nothing(tools, world, monkeypatch):
+    write_text(world / "knowledge/a.md", "# A\nd\n")
+    unlink = Path.unlink
+
+    def locked(path, *args, **kwargs):
+        if path.name == "lands.md":
+            raise PermissionError(13, "Permission denied")
+        unlink(path, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "unlink", locked)
+    message = refusal(tools, "delete_files", {"paths": ["knowledge/a.md", "knowledge/lands.md"]})
+    assert "knowledge/lands.md" in message and tools.written == []
+    assert (world / "knowledge/a.md").read_bytes() == b"# A\nd\n" and (world / "knowledge/lands.md").exists()
+
+
+def link_folder(link, target):
+    """A junction on Windows, else a symlink; the test is skipped where neither can be made."""
+    try:
+        if os.name == "nt":
+            import _winapi
+            _winapi.CreateJunction(str(target), str(link))
+        else:
+            os.symlink(target, link, target_is_directory=True)
+    except OSError as exc:
+        pytest.skip(f"cannot make a link: {exc}")
+
+
+def outside_of(world, folder):
+    """Move a folder of the world away and leave a link to it in its place."""
+    target = world.parent / f"outside-{folder}"
+    (world / folder).rename(target)
+    link_folder(world / folder, target)
+    return target
+
+
+def snapshot(folder):
+    return {p.name: p.read_bytes() for p in folder.iterdir()}
+
+
+def test_a_linked_knowledge_folder_is_out_of_reach(world):
+    outside = outside_of(world, "knowledge")
+    before = snapshot(outside)
+    t = WorldTools(world, "step", L, CAL, TODAY, 2, ask_user=second)
+    r = call(t, "read_files", {"paths": ["knowledge/lands.md"]})
+    assert r["files"] == {} and "link" in r["errors"]["knowledge/lands.md"]
+    assert "link" in refusal(t, "list_files", {"folder": "knowledge"})
+    assert "link" in refusal(t, "write_files", {"files": [{"path": "knowledge/new.md", "content": "# N\nd"}]})
+    edit = {"path": "knowledge/lands.md", "old_text": "walled city", "new_text": "ruin"}
+    assert "link" in call(t, "replace_in_files", {"edits": [edit]})["failed"]["knowledge/lands.md"]
+    assert "link" in refusal(t, "delete_files", {"paths": ["knowledge/lands.md"]})
+    assert "link" in refusal(t, "ask_user", ASK)
+    assert snapshot(outside) == before and t.written == [] and t.inquiries == []
+
+
+def test_a_linked_chronicle_folder_is_out_of_reach(tools, world):
+    outside_of(world, "chronicle")
+    path = "chronicle/P-0001-100-01-01.md"
+    r = call(tools, "read_files", {"paths": [path]})
+    assert r["files"] == {} and "link" in r["errors"][path]
+    assert "link" in refusal(tools, "list_files", {"folder": "chronicle"})
