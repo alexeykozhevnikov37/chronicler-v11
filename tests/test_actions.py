@@ -4,7 +4,7 @@ import pytest
 
 from src.actions import (SPAN_TOO_LONG, ZERO_SPAN, Declined, InputRejected, Intake, check_span, choose_span, intake,
                          span_words, write_notes)
-from src.calendar import Span
+from src.calendar import Span, parse_date
 from src.config import Limits
 from src.textio import read_text
 from tests.fakes import FakeClient, final
@@ -31,6 +31,20 @@ def test_check_span():
     assert check_span(L, Span(years=1_000_000, days=1)) == SPAN_TOO_LONG
     assert check_span(L, Span(years=1_000_000, months=1)) == SPAN_TOO_LONG
     assert check_span(L, Span(years=1_000_001)) == SPAN_TOO_LONG
+
+
+@pytest.mark.parametrize("span,message", [
+    (Span(months=12_000_000), None),
+    (Span(months=12_000_001), SPAN_TOO_LONG),
+    (Span(days=360_000_000), None),
+    (Span(days=360_000_001), SPAN_TOO_LONG),
+    (Span(months=10**18), SPAN_TOO_LONG),
+    (Span(days=10**18), SPAN_TOO_LONG),
+    (Span(), ZERO_SPAN),
+    (Span(days=1), None),
+])
+def test_check_span_measures_months_and_days_with_the_calendar(app, span, message):
+    assert check_span(L, span, app.calendar, parse_date("100-01-01")) == message
 
 
 @pytest.mark.parametrize("span,words", [(Span(23), "23 years"), (Span(1, 2), "1 year and 2 months")])
@@ -84,6 +98,10 @@ def test_bad_note_is_sent_back(app):
     (chosen(years=2_000_000), Span(years=1_000_000)),
     (chosen(years=1_000_000, days=1), Span(years=1_000_000)),
     (chosen(years=3, months=2, days=1), Span(3, 2, 1)),
+    (chosen(months=99_999_999), Span(years=1_000_000)),
+    (chosen(days=10**12), Span(years=1_000_000)),
+    (chosen(days=10**18), Span(years=1_000_000)),
+    (chosen(months=12_000_000), Span(months=12_000_000)),
 ])
 def test_choose_span_clamps_and_emits(app, answered, span):
     events = []

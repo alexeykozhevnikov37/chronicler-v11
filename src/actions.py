@@ -4,12 +4,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from . import chron, chronicle, current, knowledge
-from .calendar import Span
+from .calendar import Calendar, Span, WorldDate, parse_date, within_limits
 from .config import Limits
 from .engine import App
 from .inputs import NOTES, WORLD
 from .notes import apply_notes, check_wishes, parse_notes
 from .schemas import _STR, _arr, _obj
+from .state import load_state
 from .textio import load_yaml, read_text, write_text
 
 ZERO_SPAN = "Choose a span longer than zero."
@@ -47,12 +48,16 @@ class Intake:
     notes: list[tuple[str, str | None]]   # (text, replaces)
 
 
-def check_span(limits: Limits, span: Span) -> str | None:
+def check_span(limits: Limits, span: Span, cal: Calendar | None = None, start: WorldDate | None = None) -> str | None:
+    """With the world's calendar and current date, months and days count towards the cap; without, only years."""
     if span.is_zero:
         return ZERO_SPAN
-    if span.years > limits.span_max_years or (span.years == limits.span_max_years and (span.months or span.days)):
-        return SPAN_TOO_LONG
-    return None
+    if cal is not None and start is not None:
+        over = not within_limits(cal, start, span, Span(), Span(years=limits.span_max_years))
+    else:
+        over = span.years > limits.span_max_years or (
+            span.years == limits.span_max_years and bool(span.months or span.days))
+    return SPAN_TOO_LONG if over else None
 
 
 def span_words(span: Span) -> str:
@@ -99,7 +104,7 @@ def choose_span(app: App, decree: str | None) -> Span:
                "chronicle": chronicle.last_texts(app.world, limits.chronicle_given), "decree": decree}
     data = chron.ask(app.env, "span", payload, _SPAN_SCHEMA)
     span = Span(data["years"], data["months"], data["days"])
-    error = check_span(limits, span)
+    error = check_span(limits, span, app.calendar, parse_date(load_state(app.world).date))
     if error == ZERO_SPAN:
         span = Span(days=limits.span_min_days)
     elif error == SPAN_TOO_LONG:
