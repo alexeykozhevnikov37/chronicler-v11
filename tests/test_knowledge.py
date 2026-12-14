@@ -46,6 +46,11 @@ def test_boundaries_form_duplicates_and_cap():
     assert parse_boundaries(head + "- [b-02] The far north\n") == [Boundary("b-02", "The far north")]
 
 
+def test_boundary_on_the_description_line():
+    errors = check_file(BOUNDARIES, "# Boundaries\n- [b-01] The north\n- [b-02] The sea\n", L)
+    assert errors and errors[0].startswith(BOUNDARIES + ": ") and "second line" in errors[0]
+
+
 def test_base_caps_and_missing_boundaries():
     ok = {BOUNDARIES: EMPTY_BOUNDARIES}
     assert check_base(ok, L) == []

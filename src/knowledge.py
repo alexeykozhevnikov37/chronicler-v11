@@ -54,6 +54,8 @@ def check_file(path: str, text: str, limits: Limits) -> list[str]:
     if len(text) > limits.kb_file_chars:
         errors.append(f"the file has {len(text)} characters, cap is {limits.kb_file_chars}")
     if path == BOUNDARIES:
+        if covers.startswith("- ["):
+            errors.append("the second line must say what the file covers, boundary lines come after it")
         errors += _check_boundaries(text, limits)
     return [f"{path}: {e}" for e in errors]
 
