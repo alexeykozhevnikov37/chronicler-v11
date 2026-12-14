@@ -16,7 +16,7 @@ from tests.fakes import FakeClient, final, response, tool
 
 SHEET = {"known_world": False, "magic": "low", "magic_notes": "Rare and costly.",
          "prolog": "A grain kingdom fills the lowlands, and the year is 100.",
-         "world_notes": ["Keep the tone dry."], "imagined": ["Salt is traded by weight."],
+         "world_notes": ["Keep the telling dry."], "imagined": ["Salt is traded by weight."],
          "calendar": {"months": [{"name": "Sowing", "days": 30}, {"name": "Reaping", "days": 31}],
                       "seasons": [{"name": "Spring", "months": ["Sowing"]}], "start_date": "100-01-01"}}
 KNOWN = {**SHEET, "known_world": True, "imagined": []}
@@ -199,7 +199,7 @@ def test_confirm_builds_the_world(flow, settings, repo_cls):
     assert repo.subjects() == ["[valdoria] P-0001 100-01-01 | The world begins", "genesis: world sheet"]
     assert load_yaml(read_text(w / "world.yaml"))["name"] == "Valdoria"
     assert load_yaml(read_text(w / "state.yaml")) == {"date": "100-01-01", "last_span": None}
-    assert read_text(w / "world_notes.md") == "- [n-01] Keep the tone dry. (source: P-0001)\n"
+    assert read_text(w / "world_notes.md") == "- [n-01] Keep the telling dry. (source: P-0001)\n"
     assert narrative_of(w, 1).strip() == SHEET["prolog"]
     assert read_text(w / "current.md") == CURRENT and read_text(w / "history.jsonl") == ""
     assert read_text(w / "knowledge" / "boundaries.md") == EMPTY_BOUNDARIES

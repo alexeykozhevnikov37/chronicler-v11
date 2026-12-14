@@ -7,15 +7,9 @@ from .config import Limits
 
 PATH = "current.md"
 
-_HEADER_RE = re.compile(r"Current as of (\S+)\.")
 _HEADING_RE = re.compile(r"#{1,6}\s")
 _SECTION_END_RE = re.compile(r"#{1,2}\s")
 _ONGOING_RE = re.compile(r"- (?!:)(\S.*?): +(\S.*)")
-
-
-def header_date(text: str) -> str | None:
-    m = _HEADER_RE.fullmatch(text.split("\n")[0])
-    return m.group(1) if m else None
 
 
 def _ongoing_lines(text: str) -> list[str] | None:

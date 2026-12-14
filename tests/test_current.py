@@ -1,5 +1,5 @@
 from src.config import Limits
-from src.current import check, header_date, ongoing
+from src.current import check, ongoing
 
 L = Limits()
 
@@ -8,7 +8,7 @@ GOOD = ("Current as of 431-06-30.\n\n## Ongoing\n- Karth: besieged by the League
 
 
 def test_good():
-    assert check(GOOD, "431-06-30", L) == [] and header_date(GOOD) == "431-06-30"
+    assert check(GOOD, "431-06-30", L) == []
 
 
 def test_ongoing_rows():
@@ -18,7 +18,6 @@ def test_ongoing_rows():
 
 def test_wrong_date():
     assert "431-07-01" in check(GOOD, "431-07-01", L)[0]
-    assert header_date("## Ongoing\n") is None
 
 
 def test_ongoing_must_be_the_first_section():

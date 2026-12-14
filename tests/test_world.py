@@ -8,7 +8,7 @@ from src.world import MAGIC_LEVELS, SHEET_SCHEMA, check_sheet, notes_lines, worl
 L = Limits()
 
 SHEET = {"known_world": False, "magic": "low", "magic_notes": "Rare and costly.",
-         "prolog": "Grain fills the valleys.", "world_notes": ["Keep the tone dry."], "imagined": [],
+         "prolog": "Grain fills the valleys.", "world_notes": ["Keep the telling dry."], "imagined": [],
          "calendar": {"months": [{"name": "Sowing", "days": 30}, {"name": "Reaping", "days": 31}],
                       "seasons": [{"name": "Spring", "months": ["Sowing"]}], "start_date": "431-01-01"}}
 

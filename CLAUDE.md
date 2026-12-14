@@ -5,11 +5,11 @@ A Python app that simulates an imaginary world through time with language models
 ## Where things are
 - `docs/specs/chronicler-v11.md`: the specification. It is the source of truth; read the sections a task touches before changing anything.
 - `docs/plans/`: implementation plans. Follow the current plan's interfaces and names.
-- `prompts/`: system prompts of the in-app agents.
+- `prompts/`: the six prompts of the Chronicler model.
 - `src/`: the app. `tests/`: its tests.
 
 ## Rules
-- The application does in code whatever code can do; it calls an agent only for judgment.
+- The application does in code whatever code can do; it calls the model only for judgment.
 - Every numeric limit lives in `src/config.py` (`Limits`). No literal caps elsewhere.
 - Only `src/gitops.py` runs git.
 - Dates are `Y-MM-DD`, for example `431-06-12`.

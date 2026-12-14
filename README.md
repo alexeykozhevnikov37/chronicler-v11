@@ -29,7 +29,7 @@ Without the key, the start menu says so and New world and Load world are disable
 
 ### Configuration (optional)
 
-Settings are read from `~/.chronicler/chronicler.toml`. Set `CHRONICLER_CONFIG` to use another path.
+Settings are read from `chronicler.toml` in the application folder (the folder that holds `src/`). Set `CHRONICLER_CONFIG` to use another path.
 
 ```toml
 [app]
@@ -37,9 +37,11 @@ worlds_home = "D:/Chronicler/worlds"   # default: ~/Chronicler/worlds
 logs_dir = "D:/Chronicler/logs"         # default: logs/ in the application folder, one folder per world;
                                         # the environment variable CHRONICLER_LOG_DIR overrides it
 
-[models]                                # model per role; "chronicler" is the default for its calls
-# environment = "..."
-# chronicler_chronicle = "..."          # per kind of Chronicler call; intake, span and recall default to Haiku
+[models]                                # model per call kind: step, explore, genesis-sheet, genesis-world,
+# step = "..."                          # intake, span; intake and span default to Haiku
+
+[effort]                                # reasoning effort per call kind, "low" by default
+# step = "medium"
 
 [limits]                                # any numeric limit from src/config.py (Limits)
 ```
@@ -57,20 +59,22 @@ logs_dir = "D:/Chronicler/logs"         # default: logs/ in the application fold
 | Action | What it does |
 |---|---|
 | **Observe** | Let time pass. Give a span in years, months and days, or let the Chronicler decide. |
-| **Intervene** | Describe a decree or an event, then choose the span. The world responds to it. |
-| **Explore** | Ask a question about the world. It reads the records and may ask you one clarifying question. It changes nothing in the world's timeline. |
-| **Undo** | Erase the previous step. |
+| **Intervene** | State a fact (a decree or an event) or a standing wish about how the world is run or told, then choose the span. The world responds to it. |
+| **Explore** | Ask a question about the world. It reads the records and may ask you one clarifying question. No time passes. It may establish a detail the answer needs and the world does not yet have. |
+| **Undo** | Erase the previous step, or the previous Explore that established something. Genesis cannot be undone. |
 
 The chronicle of each step appears in the main area. The left panel lists your earlier messages, and you can select one to reread it. The status line shows the date and the ongoing events.
 
-**3. Answer Inquiries.** Sometimes a step pauses because an agent needs a fact only you can give. Pick one of the three suggested answers or write your own. The step then continues. While a step is paused, only Explore and Undo are available.
+**3. Answer Inquiries.** Sometimes events reach something the world deliberately leaves undefined, and only you can say what is true. Pick one of the three suggested answers or write your own. You answer inside the running step, which then continues; nothing else is offered while the question waits.
+
+**Settings** (in the menu) holds the measuring system, `SI` or `US`, and a slider between Realistic and Mythic that steers what happens and how it is told.
 
 ## Where things are
 
 - `src/`: the app. `src/ui/`: the desktop UI.
-- `prompts/`: system prompts of the in-app agents.
+- `prompts/`: the six prompts of the Chronicler model and the two measuring-system texts.
 - `docs/specs/`: the specification. `docs/plans/`: implementation plans.
-- `<worlds home>/<world>/`: one git repository per world; the world's files sit at its root. Worlds made with an older version (files under `worlds/<world>/`) are not found by Load world. Only the app writes to it.
+- `<worlds home>/<world>/`: one git repository per world; the world's files sit at its root. Only the app writes to it.
 
 ## Tests
 

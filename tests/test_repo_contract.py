@@ -44,7 +44,6 @@ def test_subjects_of_one_ref_lists_all_ancestors(any_repo):
     any_repo.commit_main("second")
     assert any_repo.subjects("HEAD") == ["second", "genesis"]
     assert any_repo.subjects() == ["second", "genesis"]
-    assert any_repo.commit_count("HEAD") == 2
 
 
 def test_subjects_and_last_subject(any_repo):
@@ -58,29 +57,12 @@ def test_subjects_and_last_subject(any_repo):
     assert any_repo.subjects("HEAD..HEAD") == []
 
 
-def test_commit_count(any_repo):
-    base = any_repo.head()
-    write_text(any_repo.main / "a.txt", "a")
-    any_repo.commit_main("one")
-    write_text(any_repo.main / "b.txt", "b")
-    any_repo.commit_main("two")
-    assert any_repo.commit_count(f"{base}..HEAD") == 2
-    assert any_repo.commit_count("HEAD..HEAD") == 0
-
-
 def test_is_clean_main(any_repo):
     assert any_repo.is_clean()
     write_text(any_repo.main / "dirty.txt", "x")
     assert not any_repo.is_clean()
     any_repo.commit_main("now clean")
     assert any_repo.is_clean()
-
-
-def test_history_text_contains_subjects_bodies_and_patches(any_repo):
-    write_text(any_repo.main / "current.md", "Current as of 100-01-01.\nunique-patch-line\n")
-    any_repo.commit_main("history subject\n\nbody-text-here")
-    text = any_repo.history_text()
-    assert "history subject" in text and "body-text-here" in text and "unique-patch-line" in text
 
 
 def test_reset_main_removes_untracked_and_restores_deleted(any_repo):
@@ -94,30 +76,17 @@ def test_reset_main_removes_untracked_and_restores_deleted(any_repo):
     assert any_repo.is_clean()
 
 
-def test_commit_diff_is_limited_to_the_given_paths(any_repo):
-    write_text(any_repo.main / "knowledge" / "new.md", "x\n")
-    sha = any_repo.commit_main("add new")
-    assert "knowledge/new.md" in any_repo.commit_diff(sha, ["knowledge"])
-    assert any_repo.commit_diff(sha, ["chronicle"]) == ""
-    assert any_repo.commit_diff(sha, []) == ""
-
-
-def test_commit_diff_of_first_commit_raises_git_error(any_repo):
-    with pytest.raises(GitError):
-        any_repo.commit_diff(any_repo.head("P-0001"), ["world.yaml"])
-
-
 def test_show_and_tag_date(any_repo):
     assert any_repo.show("P-0001", "world.yaml").startswith("name: Testia")
     assert any_repo.show("P-0001", "nope.txt") is None
     assert re.fullmatch(r"\d+-\d\d-\d\d", any_repo.tag_date("P-0001"))
 
 
-def test_unicode_and_space_paths_commit_and_diff(any_repo):
+def test_unicode_and_space_paths_commit(any_repo):
     path = "Карта мира/Северный берег.md"
     write_text(any_repo.main / path, "берег\n")
     sha = any_repo.commit_main("unicode")
-    assert path in any_repo.commit_diff(sha, [path])
+    assert any_repo.show(sha, path) == "берег\n"
 
 
 def test_second_instance_sees_the_same_history(any_repo):
@@ -161,7 +130,7 @@ def test_guard_abandons_unfinished_work(any_repo):
     repo = any_repo
     assert repo.guard() == GuardResult(True, None, None)
     write_text(repo.main / "state.yaml", "date: 105-01-01\n")
-    repo.commit_main("tick")
+    repo.commit_main("step")
     write_text(repo.main / "current.md", "Current as of 105-01-01.\n")
     g = repo.guard()
     assert g.ok and g.abandoned.startswith("abandoned/")
@@ -183,7 +152,7 @@ def test_guard_blocks_on_foreign_commit(any_repo, tamper):
 def test_unpushed_tag_and_special_tags_survive_guard(any_repo):
     repo = any_repo
     write_text(repo.main / "state.yaml", "date: 110-01-01\n")
-    repo.commit_main("tick")
+    repo.commit_main("step")
     repo.tag_prompt(2)                                   # not pushed
     repo.guard()  # blocked: master not pushed yet; tags must survive anyway
     assert repo.live_prompts() == [1, 2] and repo.next_prompt() == 3
@@ -204,7 +173,7 @@ def test_prompts_and_rewind(any_repo):
     with pytest.raises(GitError):
         repo.rewind()                                   # Genesis cannot be rewound
     write_text(repo.main / "state.yaml", "date: 110-01-01\n")
-    repo.commit_main("tick")
+    repo.commit_main("step")
     repo.tag_prompt(2)
     repo.push_prompt(2)
     r = repo.rewind()
@@ -237,7 +206,7 @@ def test_has_remote(any_repo):
 
 def test_rewind_refuses_foreign_commits(any_repo, tamper):
     write_text(any_repo.main / "state.yaml", "date: 110-01-01\n")
-    any_repo.commit_main("tick")
+    any_repo.commit_main("step")
     any_repo.tag_prompt(2)
     any_repo.push_prompt(2)
     tamper.add_foreign_commit("note.txt", "hi")
@@ -294,7 +263,7 @@ def test_lock_info(any_repo):
 
 def _second_prompt(repo) -> None:
     write_text(repo.main / "state.yaml", "date: 110-01-01\n")
-    repo.commit_main("tick")
+    repo.commit_main("step")
     repo.tag_prompt(2)
     repo.push_prompt(2)
 
@@ -316,7 +285,7 @@ def test_rewind_with_broken_remote_changes_nothing(any_repo, tamper):     # Revi
 
 def test_push_with_broken_remote_fails_and_keeps_the_commit(any_repo, tamper):
     write_text(any_repo.main / "state.yaml", "date: 110-01-01\n")
-    any_repo.commit_main("tick")
+    any_repo.commit_main("step")
     any_repo.tag_prompt(2)
     tamper.break_remote()
     head, tags = any_repo.head(), any_repo._tags()

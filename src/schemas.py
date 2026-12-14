@@ -1,7 +1,7 @@
-"""The schema that goes to the API: only keywords it accepts (spec §10.1).
+"""The schema that goes to the API: only keywords it accepts (spec §12).
 
-The full schema stays with the local check (`chron.ask` validates every answer against it and asks for
-one correction), so what is left out of the request is still enforced."""
+The full schema stays with the local check, which validates every final answer against it and sends an
+invalid one back for correction, so what is left out of the request is still enforced."""
 import copy
 
 UNSUPPORTED = frozenset({"minimum", "maximum", "exclusiveMinimum", "exclusiveMaximum", "multipleOf",

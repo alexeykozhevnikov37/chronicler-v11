@@ -171,13 +171,6 @@ class Repo:
     def is_clean(self) -> bool:
         return not self._dirty()
 
-    def commit_count(self, rev_range: str) -> int:
-        return int(self._m("rev-list", "--count", rev_range).strip())
-
-    def history_text(self) -> str:
-        """Subjects, bodies and patches of every commit on every ref."""
-        return self._m("log", "-p", "--format=%s%n%b", "--all")
-
     def changed_paths(self, ref: str) -> list[str]:
         """Sorted paths that differ between the working tree and `ref`, untracked and deleted included."""
         # A scratch index: the real one says nothing about the tree, only about what was last staged.
@@ -197,11 +190,6 @@ class Repo:
             return None
         self._m("commit", "-q", "-m", subject)
         return self.head()
-
-    def commit_diff(self, sha: str, paths: list[str]) -> str:
-        if not paths:
-            return ""
-        return self._m("diff", "--no-renames", f"{sha}^", sha, "--", *paths)
 
     def reset_main(self, ref: str) -> None:
         self._m("reset", "--hard", "-q", ref)

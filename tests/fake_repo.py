@@ -5,7 +5,6 @@ kept in a registry keyed by the main folder, so two FakeRepo objects on one fold
 """
 from __future__ import annotations
 
-import difflib
 import hashlib
 import os
 import shutil
@@ -48,10 +47,6 @@ class _Model:
 
 
 _MODELS: dict[Path, _Model] = {}
-
-
-def _under(path: str, under: str) -> bool:
-    return under in ("", ".") or path == under or path.startswith(under.rstrip("/") + "/")
 
 
 def _read_tree(folder: Path) -> dict[str, bytes]:
@@ -99,28 +94,6 @@ def _write_tree(folder: Path, tree: dict[str, bytes]) -> None:
         (folder / path).unlink()
     _prune_empty_dirs(folder)
     _write_tree_partial(folder, tree)
-
-
-def _text(data: bytes) -> list[str]:
-    lines = data.decode("utf-8", errors="replace").split("\n")      # only \n ends a line, as in git
-    return [line + "\n" for line in lines[:-1]] + ([lines[-1]] if lines[-1] else [])
-
-
-def _diff_trees(old: dict[str, bytes], new: dict[str, bytes], under: list[str] | None = None) -> str:
-    out: list[str] = []
-    for path in sorted(set(old) | set(new)):
-        if under is not None and not any(_under(path, u.strip("/") or ".") for u in under):
-            continue
-        a, b = old.get(path), new.get(path)
-        if a == b:
-            continue
-        out.append(f"diff --git a/{path} b/{path}\n")
-        lines = list(difflib.unified_diff(
-            _text(a or b""), _text(b or b""),
-            fromfile="/dev/null" if a is None else f"a/{path}",
-            tofile="/dev/null" if b is None else f"b/{path}"))
-        out.extend(line if line.endswith("\n") else line + "\n" for line in lines)
-    return "".join(out)
 
 
 class FakeRepo(Repo):
@@ -253,18 +226,6 @@ class FakeRepo(Repo):
     def last_subject(self) -> str:
         return self._resolve("HEAD").subject
 
-    def commit_count(self, rev_range: str) -> int:
-        return len(self._range(rev_range))
-
-    def history_text(self) -> str:
-        m = self._model
-        reachable = {c.sha for sha in [*m.refs.values(), *m.tags.values()] for c in self._chain(m.commits[sha])}
-        parts = []
-        for c in reversed([c for c in m.commits.values() if c.sha in reachable]):   # like log --all
-            parent = m.commits[c.parent].tree if c.parent else {}
-            parts.append(f"{c.message}\n\n{_diff_trees(parent, c.tree)}")
-        return "".join(parts)
-
     def changed_paths(self, ref: str) -> list[str]:
         old, new = self._resolve(ref).tree, _read_tree(self.main)
         return sorted(p for p in set(old) | set(new) if old.get(p) != new.get(p))
@@ -277,14 +238,6 @@ class FakeRepo(Repo):
         c = self._new_commit(subject, tree, self._model.refs.get(self.branch))
         self._model.refs[self.branch] = c.sha
         return c.sha
-
-    def commit_diff(self, sha: str, paths: list[str]) -> str:
-        if not paths:
-            return ""
-        c = self._resolve(sha)
-        if c.parent is None:
-            raise GitError(f"git diff --no-renames {sha}^ {sha} failed (128): unknown revision {sha}^")
-        return _diff_trees(self._model.commits[c.parent].tree, c.tree, paths)
 
     def reset_main(self, ref: str) -> None:
         c = self._resolve(ref)
@@ -389,7 +342,7 @@ class FakeRepo(Repo):
         foreign = self._foreign_commits(previous)
         if foreign:
             raise GitError("commits not made by the Chronicler: " + ", ".join(foreign))
-        commits = self.commit_count(f"{previous}..HEAD")
+        commits = len(self._range(f"{previous}..HEAD"))
         rewound = f"rewound/{target}"
         remote = m.remote
         if remote is not None:          # the atomic push fails as a whole, so nothing local has changed either

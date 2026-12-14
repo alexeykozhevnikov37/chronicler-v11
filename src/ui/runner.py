@@ -1,4 +1,4 @@
-"""Runs work on a background thread and talks back to the window (v10 §17.1)."""
+"""Runs work on a background thread and talks back to the window (§13.1)."""
 import logging
 import queue
 import threading

@@ -20,11 +20,6 @@ class ChoiceBlock:
     def to_dict(self) -> dict:
         return asdict(self)
 
-    @classmethod
-    def from_dict(cls, d: dict) -> "ChoiceBlock":
-        return cls(d["brief"], list(d["options"]), d.get("boundary") or "", d.get("kind") or "inquiry",
-                   d.get("error") or "")
-
 
 @dataclass
 class Choice:

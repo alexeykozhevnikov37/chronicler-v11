@@ -8,7 +8,6 @@ import re
 from dataclasses import dataclass
 
 _DATE_RE = re.compile(r"(-?[0-9]+)-([0-9]{2})-([0-9]{2})")
-_SPAN_RE = re.compile(r"(?:([0-9]+)y)?(?:([0-9]+)m)?(?:([0-9]+)d)?(?=\s|$)", re.IGNORECASE)
 
 
 @dataclass(frozen=True, order=True)
@@ -42,26 +41,15 @@ class Span:
         return not (self.years or self.months or self.days)
 
 
-def parse_span(text: str) -> tuple[Span, str] | None:
-    m = _SPAN_RE.match(text)
-    if not m or not any(g is not None for g in m.groups()):
-        return None
-    y, mo, d = (int(g) if g is not None else 0 for g in m.groups())
-    return Span(y, mo, d), text[m.end():].strip()
-
-
 @dataclass(frozen=True)
 class Period:
     """A stretch of time: start exclusive, end inclusive."""
     start: WorldDate
     end: WorldDate
 
-    def contains(self, d: WorldDate) -> bool:
-        return self.start < d <= self.end
-
 
 def period_dict(cal: "Calendar", period: Period) -> dict:
-    """The period as shown to agents and kept in records: the first day inside it and its last day."""
+    """The period as the input of a call shows it: the first day inside it and its last day."""
     return {"from": str(cal.add_days(period.start, 1)), "to": str(period.end)}
 
 
@@ -127,12 +115,6 @@ class Calendar:
 
     def days_between(self, a: WorldDate, b: WorldDate) -> int:
         return self._ordinal(b) - self._ordinal(a)
-
-    def season_of(self, d: WorldDate) -> str:
-        for name, months in self.seasons:
-            if d.month in months:
-                return name
-        return ""
 
 
 def within_limits(cal: Calendar, start: WorldDate, span: Span,

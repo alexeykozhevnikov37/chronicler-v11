@@ -38,17 +38,17 @@ def test_premise_page(qtbot, window):
 
 
 def test_question_then_sheet_then_deny(qtbot, window, fake_flow):
-    fake_flow.steps = [Question("How long are ticks?"), Sheet(SHEET), Sheet({**SHEET, "magic_notes": "Grim."})]
+    fake_flow.steps = [Question("How long is a season?"), Sheet(SHEET), Sheet({**SHEET, "magic_notes": "Grim."})]
     g = window.show_genesis()
     g.name_edit.setText("Valdoria"); g.description_edit.setPlainText("A grain world.")
     g.send_button.click()
     qtbot.waitUntil(lambda: g.current() == "question")
-    assert g.question_label.text() == "How long are ticks?"
+    assert g.question_label.text() == "How long is a season?"
     assert not g.answer_send.isEnabled()
     g.answer_edit.setPlainText("Default."); g.answer_send.click()
     qtbot.waitUntil(lambda: g.current() == "sheet")
     assert g.sheet_fields["prolog"].text() == SHEET["prolog"]
-    assert g.sheet_fields["world_notes"].text() == "Keep the tone gentle.\nFew wars."
+    assert g.sheet_fields["world_notes"].text() == "Keep the telling gentle.\nFew wars."
     assert "Sowing" in g.sheet_fields["calendar"].text() and "431-01-01" in g.sheet_fields["calendar"].text()
     g.deny_button.click()
     assert g.changes_label.text() == "Things to change" and g.changes_edit.isVisible()
@@ -210,10 +210,10 @@ def test_failed_changes_call_keeps_text_and_send(qtbot, window, fake_flow):
 
 
 def test_failed_confirm_shows_the_buttons(qtbot, window, fake_flow):
-    fake_flow.confirm_error = GenesisFailed("Canon too long.")
+    fake_flow.confirm_error = GenesisFailed("History too long.")
     g = _sheet_page(qtbot, window, fake_flow)
     g.confirm_button.click()
-    qtbot.waitUntil(lambda: "Canon too long." in g.error_label.text())
+    qtbot.waitUntil(lambda: "History too long." in g.error_label.text())
     assert g.current() == "sheet" and g.confirm_button.isVisible() and g.deny_button.isVisible()
     assert not g.changes_edit.isVisible()
 
@@ -245,12 +245,6 @@ def test_waiting_text_follows_the_progress(qtbot, window, fake_flow):
     qtbot.waitUntil(lambda: g.current() == "sheet")
 
 
-def test_premise_page_has_no_tone_selector(qtbot, window, fake_flow):
-    g = window.show_genesis()
-    assert not hasattr(g, "tone_box") and not hasattr(g, "tone_note_edit")
-    assert "tone" not in dict(SHEET_ROWS)
-
-
 def test_send_premise_carries_the_name_the_description_and_the_map(qtbot, window, fake_flow):
     seen = []
     orig = fake_flow.start
@@ -259,7 +253,6 @@ def test_send_premise_carries_the_name_the_description_and_the_map(qtbot, window
     g.send_button.click()
     qtbot.waitUntil(lambda: g.current() == "sheet")
     assert (seen[0].name, seen[0].description, seen[0].image) == ("Valdoria", "A grain world.", None)
-    assert not hasattr(seen[0], "tone")
 
 
 def test_deny_block_is_prefilled_and_send_passes_a_premise(qtbot, window, fake_flow):

@@ -173,7 +173,6 @@ def test_settings_hold_units_and_the_register_slider(window, qtbot, world_view, 
     window.show_menu()
     window.menu.settings_button.click()
     menu = window.menu
-    assert not [name for name in vars(menu) if "tone" in name]
     slider = menu.register_slider
     assert (slider.minimum(), slider.maximum(), slider.singleStep(), slider.pageStep()) == (0, 100, 10, 10)
     assert slider.orientation() == Qt.Horizontal and slider.value() == 50
