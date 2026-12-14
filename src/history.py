@@ -91,9 +91,33 @@ def _date(value: str, cal: Calendar) -> WorldDate | None:
     return d if cal.valid(d) else None
 
 
+def _is_text(value: object) -> bool:
+    """Whether the value is a string that can be written to a UTF-8 file."""
+    if not isinstance(value, str):
+        return False
+    try:
+        value.encode("utf-8")
+    except UnicodeEncodeError:   # a lone surrogate
+        return False
+    return True
+
+
+def _type_errors(raw: object) -> list[str]:
+    """What keeps an entry of a model from being read at all."""
+    if not isinstance(raw, dict):
+        return ["not an object"]
+    errors = [f"'{k}' must be a string" for k in ("to", "summary", "description") if not _is_text(raw.get(k))]
+    errors += [f"'{k}' must be a string or null" for k in ("from", "replaces")
+               if raw.get(k) is not None and not _is_text(raw[k])]
+    about = raw.get("about")
+    if not (isinstance(about, list) and all(map(_is_text, about))):
+        errors.append("'about' must be a list of strings")
+    return errors
+
+
 def _check_entry(raw: dict, cal: Calendar, today: WorldDate, limits: Limits) -> list[str]:
     errors = []
-    about = raw.get("about") or []
+    about = raw["about"]
     if not 1 <= len(about) <= limits.history_about_max:
         errors.append(f"'about' needs 1 to {limits.history_about_max} labels, it has {len(about)}")
     for label in about:
@@ -101,9 +125,9 @@ def _check_entry(raw: dict, cal: Calendar, today: WorldDate, limits: Limits) -> 
             errors.append(f"label {label!r} must be lower-case letters, digits and '-'")
         elif len(label) > limits.label_chars:
             errors.append(f"label {label!r} has {len(label)} characters, cap is {limits.label_chars}")
-    to = _date(raw.get("to") or "", cal)
+    to = _date(raw["to"], cal)
     if to is None:
-        errors.append(f"'to' is not a date of the calendar: {raw.get('to')!r}")
+        errors.append(f"'to' is not a date of the calendar: {raw['to']!r}")
     elif to > today:
         errors.append(f"'to' {to} is after the current date {today}")
     if raw.get("from") is not None:
@@ -112,12 +136,12 @@ def _check_entry(raw: dict, cal: Calendar, today: WorldDate, limits: Limits) -> 
             errors.append(f"'from' is not a date of the calendar: {raw['from']!r}")
         elif to is not None and start > to:
             errors.append(f"'from' {start} is after 'to' {to}")
-    summary = raw.get("summary") or ""
+    summary = raw["summary"]
     if not 1 <= len(summary) <= limits.history_summary_chars:
         errors.append(f"'summary' needs 1 to {limits.history_summary_chars} characters, it has {len(summary)}")
     if "\n" in summary or "\r" in summary:
         errors.append("'summary' must be one line")
-    description = raw.get("description") or ""
+    description = raw["description"]
     if len(description) > limits.history_description_chars:
         errors.append(f"'description' has {len(description)} characters, "
                       f"cap is {limits.history_description_chars}")
@@ -131,6 +155,10 @@ def check_new(raws: list[dict], entries: list[Entry], cal: Calendar, today: Worl
     named: set[str] = set()
     errors: list[str] = []
     for n, raw in enumerate(raws, 1):
+        found = _type_errors(raw)
+        if found:
+            errors += [f"entry {n}: {e}" for e in found]
+            continue
         found = _check_entry(raw, cal, today, limits)
         target = raw.get("replaces")
         if target is not None:
@@ -145,16 +173,18 @@ def check_new(raws: list[dict], entries: list[Entry], cal: Calendar, today: Worl
 
 def append(world: Path, raws: list[dict], recorded: str, prompt: int) -> list[str]:
     path = Path(world) / PATH
-    text = read_text(path)
-    entries = parse(text)
+    entries = load(world)
     last = _number(entries[-1].id) if entries else 0
     new = [Entry(id=f"h-{n:06d}", about=list(raw["about"]), from_=raw.get("from"), to=raw["to"],
                  summary=raw["summary"], description=raw["description"], recorded=recorded,
                  prompt=f"P-{prompt:04d}", replaces=raw.get("replaces"))
            for n, raw in enumerate(raws, last + 1)]
-    if text and not text.endswith("\n"):
-        text += "\n"
-    write_text(path, text + "".join(e.to_json() + "\n" for e in new))
+    data = "".join(e.to_json() + "\n" for e in new).encode("utf-8")   # encode first, as write_text does
+    old = path.read_bytes()
+    if old and not old.endswith(b"\n"):
+        data = b"\n" + data
+    with path.open("ab") as f:   # the lines already there stay byte for byte (§5.4)
+        f.write(data)
     return [e.id for e in new]
 
 
@@ -225,14 +255,20 @@ def load_reads(world: Path) -> dict[str, int]:
 
 
 def commit_reads(world: Path, local_dir: Path, ids: list[str]) -> None:
-    """Add the reads of this prompt, and those that waited for it, to the file that is committed."""
-    pending = Path(local_dir) / PENDING
+    """Add the reads of this prompt, and those that waited for it, to the file that is committed.
+
+    The waiting reads are kept until `clear_pending`: a commit that fails resets the file but not them.
+    """
     counts = Counter(load_reads(world))
-    counts.update(_load_counts(pending))
+    counts.update(_load_counts(Path(local_dir) / PENDING))
     counts.update(ids)
     if counts:
         _save_counts(Path(world) / READS, counts)
-    pending.unlink(missing_ok=True)
+
+
+def clear_pending(local_dir: Path) -> None:
+    """Forget the reads that waited; for the caller, once the commit that holds them is made."""
+    (Path(local_dir) / PENDING).unlink(missing_ok=True)
 
 
 def defer_reads(local_dir: Path, ids: list[str]) -> None:

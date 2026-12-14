@@ -4,8 +4,8 @@ import pytest
 
 from src.calendar import Calendar, parse_date
 from src.config import Limits
-from src.history import (PENDING, READS, Entry, append, check_new, commit_reads, defer_reads, find, label_occurs,
-                         labels, load, load_reads, parse, prefetch, replaced)
+from src.history import (PENDING, READS, Entry, append, check_new, clear_pending, commit_reads, defer_reads, find,
+                         label_occurs, labels, load, load_reads, parse, prefetch, replaced)
 
 L = Limits()
 CAL = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
@@ -60,6 +60,19 @@ def test_append_to_an_empty_history(world):
     assert (world / "history.jsonl").read_bytes().count(b"\n") == 1
 
 
+@pytest.mark.parametrize("change", [
+    lambda b: b.replace(b"\n", b"\r\n"), lambda b: b"\xef\xbb\xbf" + b, lambda b: b.rstrip(b"\n")],
+    ids=["crlf", "bom", "no-final-newline"])
+def test_append_leaves_the_bytes_already_there(world, change):
+    path = world / "history.jsonl"
+    before = change(path.read_bytes())
+    path.write_bytes(before)
+    assert append(world, [RAW], "100-06-30", 2) == ["h-000002"]
+    after = path.read_bytes()
+    assert after.startswith(before) and after.endswith(b"\n")
+    assert [e.id for e in load(world)] == ["h-000001", "h-000002"]
+
+
 def test_check_new_good():
     assert check_new([RAW], [], CAL, TODAY, L) == []
 
@@ -68,9 +81,21 @@ def test_check_new_good():
     {"about": []}, {"about": ["a"] * 9}, {"about": ["Karth"]}, {"about": ["a" * 41]}, {"about": ["-a"]},
     {"to": "100-13-01"}, {"from": "95-01-01", "to": "94-01-01"}, {"to": "100-01-02"},
     {"summary": ""}, {"summary": "x" * 151}, {"summary": "a\nb"}, {"description": "x" * 1001},
-    {"replaces": "h-000099"}])
+    {"replaces": "h-000099"},
+    {"description": None}, {"description": ["x"]}, {"summary": ["x"]}, {"summary": 5}, {"about": "karth"},
+    {"about": 3}, {"about": [1]}, {"to": None}, {"from": 5}, {"replaces": ["h-000001"]},
+    {"summary": "\ud800"}, {"description": "\ud800"}, {"about": ["\ud800"]}, {"replaces": "\ud800"}])
 def test_check_new_bad(patch):
-    assert check_new([{**RAW, **patch}], [], CAL, TODAY, L)[0].startswith("entry 1: ")
+    errors = check_new([{**RAW, **patch}], [], CAL, TODAY, L)
+    assert errors[0].startswith("entry 1: ")
+    "".join(errors).encode("utf-8")   # they go back to the model
+
+
+@pytest.mark.parametrize("raw", [None, "entry", 3, [RAW],
+                                 {k: v for k, v in RAW.items() if k != "description"}])
+def test_check_new_bad_shape(raw):
+    errors = check_new([RAW, raw], [], CAL, TODAY, L)
+    assert errors and all(e.startswith("entry 2: ") for e in errors)
 
 
 def test_negative_from_is_valid():
@@ -140,7 +165,20 @@ def test_read_counts_commit_and_defer(world, tmp_path):
     defer_reads(local, ["h-000001"])
     defer_reads(local, ["h-000001", "h-000002"])
     commit_reads(world, local, ["h-000002"])
-    assert load_reads(world) == {"h-000001": 2, "h-000002": 2} and not (local / PENDING).exists()
+    assert load_reads(world) == {"h-000001": 2, "h-000002": 2}
+    clear_pending(local)
+    assert not (local / PENDING).exists()
+    clear_pending(local)   # nothing left to clear
+
+
+def test_pending_reads_survive_a_commit_that_fails(world, tmp_path):
+    commit_reads(world, tmp_path, ["h-000001"])
+    committed = (world / READS).read_bytes()
+    defer_reads(tmp_path, ["h-000002"])
+    commit_reads(world, tmp_path, ["h-000001"])
+    (world / READS).write_bytes(committed)   # the reset after the failed commit
+    commit_reads(world, tmp_path, ["h-000001"])
+    assert load_reads(world) == {"h-000001": 2, "h-000002": 1}
 
 
 def test_commit_reads_writes_sorted_by_id(world, tmp_path):
