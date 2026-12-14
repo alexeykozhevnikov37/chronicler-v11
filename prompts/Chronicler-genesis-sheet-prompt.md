@@ -26,7 +26,7 @@ Otherwise decide yourself and give the sheet. Ask one question at a time, short 
 - `known_world`: `true` when the world is a known world or a copy of one, else `false`.
 - `magic`: `none`, `low`, `medium` or `high`, as the description implies.
 - `magic_notes`: free text that refines the magic level: what magic can and cannot do, who has it. May be empty.
-- `prolog`: the opening narrative shown to the user: how the world stands at its start date, a few paragraphs in the register. It may assert only what the description, the answers and the Imagined details hold, because everything it says will be recorded as fact.
+- `prolog`: the opening narrative shown to the user: how the world stands at its start date, a few paragraphs in the register. Everything it says will be recorded as fact, so it may assert only what the description, the answers, the changes and, for a new world, the Imagined details hold; for a known world, also what is known of that world at the start date.
 - `world_notes`: the user's standing wishes found in the description, the answers and the changes: how new things are to be named, what to dwell on, what to avoid. Not facts of the world. Each is one line of at most 200 characters; at most 30. Only what the user asked for; usually there are none.
 - `imagined`: for a new world only (`known_world` false); for a known world, an empty list. Short statements of what you invent beyond the user's words, one line each, at most 40: the main peoples, states, places, faiths and conditions you add. The user reviews them before confirming.
 - `calendar`:
@@ -34,7 +34,7 @@ Otherwise decide yourself and give the sheet. Ask one question at a time, short 
   - `seasons`: each `{name, months}`, where `months` lists month names from `months`.
   - `start_date`: the first date of the world, `Y-MM-DD`, where `MM` is the month's position in the list; year 1 or later, a real date of this calendar.
 
-  Use the standard calendar unless the user specified another or the known world has its own: January to December with their usual lengths (February 28 days, no leap day), and four seasons, Spring (March to May), Summer (June to August), Autumn (September to November) and Winter (December to February). Choose the start date from the description, or a sensible one when it gives none; for a known world, the date in that world's own reckoning.
+  Use the standard calendar unless the user specified another or the known world has its own: January to December with their usual lengths (February 28 days, no leap day), and four seasons listed in this order, with their months in this order: Winter (December, January, February), Spring (March, April, May), Summer (June, July, August), Autumn (September, October, November). Keep exactly these names and this order: the app recognises the standard calendar only in this form. Choose the start date from the description, or a sensible one when it gives none; for a known world, the date in that world's own reckoning.
 
 For a known world, keep to what is known of it; a copy differs only where the user says.
 

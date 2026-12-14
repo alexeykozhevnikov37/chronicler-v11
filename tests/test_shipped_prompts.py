@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 
 from src import config
-from src.calendar import Calendar, parse_date
+from src.calendar import STANDARD_MONTHS, STANDARD_SEASONS, Calendar, parse_date
 from src.config import Limits
 from src.prompts import CALL_KINDS, prompt_name, required_prompt_names
 from src.textio import load_yaml, read_text
@@ -84,6 +84,16 @@ def test_answer_keys(kind, keys):
 def test_caps_equal_limits(kind, values):
     text = read(kind).replace(",", "")
     assert all(re.search(rf"\b{v}\b", text) for v in values)
+
+
+def test_genesis_sheet_gives_the_standard_calendar_of_the_code():
+    """The app shows "Standard" only for the calendar it knows, seasons in their order; the prompt must ask for it."""
+    text = read("genesis-sheet")
+    seasons = tuple((name, tuple(months)) for name, *months in
+                    re.findall(r"\b([A-Z][a-z]+) \(([A-Z][a-z]+), ([A-Z][a-z]+), ([A-Z][a-z]+)\)", text))
+    assert seasons == STANDARD_SEASONS
+    assert "January to December" in text and STANDARD_MONTHS[0][0] == "January" and STANDARD_MONTHS[-1][0] == "December"
+    assert dict(STANDARD_MONTHS)["February"] == 28 and "February 28 days" in text
 
 
 def test_step_prompt_names_the_register_ends_and_the_reread_rule():
