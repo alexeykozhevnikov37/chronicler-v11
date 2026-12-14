@@ -21,7 +21,7 @@ _CHRONICLE_RE = re.compile(r"chronicle/[A-Za-z0-9_-][A-Za-z0-9._-]*\.md")
 _FOLDERS = (knowledge.DIR, chronicle.DIR)
 _ENTRY_KEYS = {"about", "from", "to", "summary", "description", "replaces"}
 _STOP_ASKING = "Do not ask again. Steer events away from this boundary."
-_LINKED = "a link leads it away from its place in the world"
+LINKED = "a link leads it away from its place in the world"
 
 _FILE_TOOLS = ("read_files", "list_files", "write_files", "replace_in_files")
 _PAST_TOOLS = ("delete_files", "history_find", "history_read", "history_add")
@@ -98,6 +98,14 @@ def _schema(name: str, limits: Limits) -> dict:
 
 
 # --- arguments --------------------------------------------------------------
+
+def inside(world: Path, path: str) -> bool:
+    """Whether the path, with every link followed, is still its own place in the world."""
+    try:
+        return (world / path).resolve() == world.resolve() / path
+    except (OSError, RuntimeError):   # RuntimeError: a symlink loop before Python 3.13
+        return False
+
 
 def _is_text(value: object) -> TypeGuard[str]:
     """Whether the value is a string that can be written as UTF-8."""
@@ -215,15 +223,11 @@ class WorldTools:
     # files
 
     def _inside(self, path: str) -> bool:
-        """Whether the path, with every link followed, is still its own place in the world."""
-        try:
-            return (self.world / path).resolve() == self.world.resolve() / path
-        except (OSError, RuntimeError):   # RuntimeError: a symlink loop before Python 3.13
-            return False
+        return inside(self.world, path)
 
     def _require_inside(self, path: str) -> None:
         if not self._inside(path):
-            raise ToolError(f"{path}: {_LINKED}")
+            raise ToolError(f"{path}: {LINKED}")
 
     def _is_file(self, path: str) -> bool:
         try:
@@ -242,7 +246,7 @@ class WorldTools:
             if not _readable(path):
                 errors[path] = "not a readable path: a knowledge file, current.md or a chronicle entry"
             elif not self._inside(path):
-                errors[path] = _LINKED
+                errors[path] = LINKED
             elif not self._is_file(path):
                 errors[path] = "no such file"
             else:
@@ -272,7 +276,7 @@ class WorldTools:
             elif path in texts:
                 errors.append(f"{path}: given twice in one batch")
             elif not self._inside(path):
-                errors.append(f"{path}: {_LINKED}")
+                errors.append(f"{path}: {LINKED}")
             texts[path] = _stored(item["content"])
         if errors:
             raise ToolError("Nothing was written. " + "; ".join(errors))
@@ -318,7 +322,7 @@ class WorldTools:
         if not _writable(path):
             raise ToolError("not a writable path: a knowledge file or current.md")
         if not self._inside(path):
-            raise ToolError(_LINKED)
+            raise ToolError(LINKED)
         if not self._is_file(path):
             raise ToolError("no such file")
         text = read_text(self.world / path)
@@ -341,7 +345,7 @@ class WorldTools:
             elif not knowledge.is_path(path):
                 errors.append(f"{path}: only knowledge files can be deleted")
             elif not self._inside(path):
-                errors.append(f"{path}: {_LINKED}")
+                errors.append(f"{path}: {LINKED}")
             elif not self._is_file(path):
                 errors.append(f"{path}: no such file")
         if errors:

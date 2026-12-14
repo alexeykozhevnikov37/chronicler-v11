@@ -407,6 +407,7 @@ Run by the app on the working tree after a step, an Explore and the Genesis worl
 - `current.md`: header and date (the last day of the period after a step; unchanged after an Explore; the start date at Genesis), the Ongoing section, the cap (§5.3).
 - `history.jsonl`: only whole valid lines added at the end; ids in order; labels, dates and caps valid; `to` not after the current date; `replaces` names an existing entry (§5.4).
 - Every file is UTF-8, uses `\n` and ends with a newline.
+- Nothing else is new or changed in the tree: any other path fails, and so does a file that a link leads away from its place in the world.
 
 ---
 

@@ -46,7 +46,7 @@ def _number(entry_id: str) -> int:
     return int(entry_id[2:])
 
 
-def _parse_line(line: str) -> Entry:
+def parse_line(line: str) -> Entry:
     d = json.loads(line)
     if not isinstance(d, dict) or set(d) != _KEYS:
         raise ValueError(f"not an object with the keys {', '.join(sorted(_KEYS))}")
@@ -69,7 +69,7 @@ def parse(text: str) -> list[Entry]:
     entries = []
     for n, line in enumerate(lines, 1):
         try:
-            entries.append(_parse_line(line))
+            entries.append(parse_line(line))
         except ValueError as exc:
             raise ValueError(f"{PATH} line {n}: {exc}") from exc
     return entries
