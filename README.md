@@ -41,7 +41,7 @@ logs_dir = "D:/Chronicler/logs"         # default: logs/ in the application fold
 # environment = "..."
 # chronicler_chronicle = "..."          # per kind of Chronicler call; intake, span and recall default to Haiku
 
-[limits]                                # any numeric limit from chronicler/config.py (Limits)
+[limits]                                # any numeric limit from src/config.py (Limits)
 ```
 
 ## How to play

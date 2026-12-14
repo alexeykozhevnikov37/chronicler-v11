@@ -10,13 +10,13 @@ A Python app that simulates an imaginary world through time with language models
 
 ## Rules
 - The application does in code whatever code can do; it calls an agent only for judgment.
-- Every numeric limit lives in `chronicler/config.py` (`Limits`). No literal caps elsewhere.
-- Only `chronicler/gitops.py` runs git.
+- Every numeric limit lives in `src/config.py` (`Limits`). No literal caps elsewhere.
+- Only `src/gitops.py` runs git.
 - Dates are `Y-MM-DD`, for example `431-06-12`.
 - Paths inside a world are POSIX-style and relative to the world folder, on every platform.
 - Text files are UTF-8, use `\n` and end with a newline.
 - A change of behavior edits the spec section it touches in the same commit.
-- Run the tests with `python -m pytest tests -q`; git is faked there. `python -m pytest tests -q --real-git` checks real git and must pass before merging changes to `chronicler/gitops.py` or `tests/fake_repo.py`. UI tests run offscreen and need no display.
+- Run the tests with `python -m pytest tests -q`; git is faked there. `python -m pytest tests -q --real-git` checks real git and must pass before merging changes to `src/gitops.py` or `tests/fake_repo.py`. UI tests run offscreen and need no display.
 - A change to a public `Repo` method changes `FakeRepo` and the contract test in the same commit.
 - Read, search and edit code only with Serena tools. Never use Read, Grep or Edit on code files. Markdown (spec, prompts, plans) is read with Read and edited with Edit.
 - Serena takes the folder the session was started in as its project and cannot change it later. So at the start of every session that touches code, check that Serena's active project is the folder you will work in.

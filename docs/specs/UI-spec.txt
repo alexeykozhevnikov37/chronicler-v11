@@ -1,0 +1,27 @@
+UI for Chronicler.
+
+- A desktop application.
+- Starting menu: New world / Load world / Exit
+- Clicking New world triggers a new World screen with Genesis skill. "Back" button is there.
+- Clicking Load world shows the list of generated worlds that is scrollable if there are more than 5 entries. "Back" button is there.
+- World screen. On the left is the panel with the list of messages and the Chronicler's replies to it. It's not one continuous chat, it's a sequence of user message and response. Status string: Valdoria Year 3899 (Month 11 Day 7, if needed). Ongoing events: <short list, up to 7 entries>.
+- When a user has sent a message, the app select a new user message. Since there is no answer yet, the app shows a waiting text. Default: The Chronicler thinks about philosophy... Environment sub-agent working: The Chronicler thinks about nature... Arcana sub-agent working: The Chronicler thinks about magic... Population sub-agent working: The Chronicler thinks about population... Economy sub-agent working: The Chronicler thinks about economy... Culture & Religion sub-agent working: The Chronicler thinks about culture... Factions sub-agent working: The Chronicler thinks about politics... Conflict sub-agent working: The Chronicler thinks about war... Continuity sub-agent working: The Chronicler thinks about the future and the past...
+- When a user select an answered message, the app shows the Chronicler's response. Also, there is a debug button. When pressed, it shows a list with each agent logs, timings, which files were read and which written / moved / archived / revived.
+- Starting Genesis screen has input fields: World name; Description; Map (picture, optional). If the user specifies a known world, its known characteristics are assumed. If the user specifies a made-up fictional world, then its characteristics are: 1) what the user provides, 2) default if no user info or 3) imagined if no default and no user input. The app may ask up to 3 questions about the world. After that it should fill the gaps itself and go to the confirmation screen. While the app processes the user's message, it should show "Thinking..." World name should have a tooltip: "World name cannot be changed". A legitimate question about tick duration: "What are minimal (default 1 day) and maximal (100 years) possible tick spans?"
+- Genesis. At the end of Genesis, the app should show the world information for confirmation with the following fields set: name; tone; magic level; magic notes; prolog (free text); world notes; calendar. Magic notes and world notes may be empty. The system assumes standard calendar unless the user specifies otherwise or a known fictional world uses its own calendar. If the user confirms, the sim starts. If the user denies, he is shown one input field: "Things to change" at the top. The app my ask up to 3 more questions, with another confirmation screen after that.
+- Inquiry. When the Chronicler raises an inquiry, it should provide a short brief (up to 3 sentences), ending with a question. Four radio-buttons are proposed. The first option has an input field, empty is prohibited. Last three are auto-generated answers, up to 200 characters each. While the user's reply is weighted, the app shows text: "The Chronicler thinks about Fate". If the user's input is not clear, the app returns to the Inquiry screen with the same brief and options, but with clear error message from the agent.
+- The font must be Verdana (sans-serif).
+- Main sim screen. After the last message, the app shows an action block with radio-buttons:
+Next actions
+a) Observe
+b) Intervene
+c) Explore
+d) Undo
+
+d) Undo triggers Rewind action. The app should show "This action will erase the previous step progress. Are you sure?" dialog.
+Clicking c) Explore shows an input field. Empty field is invalid. If the Chronicler is not sure what the user request is about, it may ask one question. If it not clear once again, the app returns to Next action phase without progress.
+Clicking a) Observe shows text "Choose time span". Underneath it "__ years", where __ is an input field. Buttons: "Proceed" / "Back". If nothing is set with time span, the "Proceed" button says "Let the Chronicler decide" instead.
+Clicking __ years shows 0 in "years" slot and shows and additional __ months block. If the user types digits in year text field, the default 0 is overwritten. Clicking __ months shows 0 in "months" slot and shows and additional __ days block. If the user types digits in month text field, the default 0 is overwritten. There is no default for days. If days are not typed, they are ignored.
+Minimal and maximum tick duration conditions are checked on "Proceed" click.
+Clicking b) Intervene shows label "Describe the intervention" and an input field. Empty is prohibited. Buttons: "Proceed" / "Back". If the user proceeds, the app shows Choose time span screen for intervention, like with the "Observe" option.
+Older user messages don't show the Next actions block.

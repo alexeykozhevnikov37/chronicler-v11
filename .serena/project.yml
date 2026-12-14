@@ -171,7 +171,7 @@ added_modes:
 
 # initial prompt for the project. It will always be given to the LLM upon activating the project
 # (contrary to the memories, which are loaded on demand).
-initial_prompt: "Read mem:core first. Docs, spec and prompts are Markdown, so use Read for them. Run focused tests while working and one full run before finishing: the suite takes about 5 minutes with git faked and more than 15 minutes with --real-git."
+initial_prompt: "Read mem:core first. Docs, spec and prompts are Markdown, so use Read for them. Run focused tests while working and one full run before finishing"
 
 # time budget (seconds) per tool call for the retrieval of additional symbol information
 # such as docstrings or parameter information.
