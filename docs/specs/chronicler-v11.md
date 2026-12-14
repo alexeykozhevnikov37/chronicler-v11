@@ -287,7 +287,7 @@ One call without tools, given `world.yaml`, `world_notes.md`, `knowledge/boundar
 
 Notes are written by the app in code, into the working tree; they are committed in the one commit of the step, so a step that fails takes its notes with it and its message shows the failure only.
 
-The rules of the writing: a replacing note takes the place and the id of the note it replaces, any other gets the number above the highest in the file, and each carries the number of this prompt as its source. The app sends Intake's answer back once with the errors while a note is empty or too long, `replaces` names no existing note, or the file would pass its cap. The response confirms each note in one line before the narrative: `Noted: <text>` or `Note n-NN replaced: <text>`. Text that is only notes runs the step as an Observe of the same span.
+The rules of the writing: a replacing note takes the place and the id of the note it replaces, any other gets the number above the highest in the file, and each carries the number of this prompt as its source. While a note is empty or too long, `replaces` names no existing note, or the file would pass its cap, the app sends Intake's answer back with the errors, like any invalid answer: at most `Limits.answer_corrections` (2) times. The response confirms each note in one line before the narrative: `Noted: <text>` or `Note n-NN replaced: <text>`. Text that is only notes runs the step as an Observe of the same span.
 
 A decree is never checked against the knowledge base. A decree wins: where it contradicts what is known, the step call changes the knowledge base and records what used to be true in history.
 

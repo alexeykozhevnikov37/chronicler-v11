@@ -9,6 +9,18 @@ UNSUPPORTED = frozenset({"minimum", "maximum", "exclusiveMinimum", "exclusiveMax
 _NAME_MAPS = ("properties", "$defs", "definitions")
 _SCHEMA_LISTS = ("anyOf", "allOf")
 
+_STR = {"type": "string"}
+_STRS = {"type": "array", "items": _STR}
+
+
+def _obj(**props: dict) -> dict:
+    """A strict object: every property is required and there are no others."""
+    return {"type": "object", "properties": props, "required": list(props), "additionalProperties": False}
+
+
+def _arr(item: dict) -> dict:
+    return {"type": "array", "items": item}
+
 
 def _clean(node):
     if isinstance(node, list):
