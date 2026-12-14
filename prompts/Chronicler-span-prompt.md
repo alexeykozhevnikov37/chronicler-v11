@@ -12,8 +12,9 @@ A YAML block:
 
 # How to choose
 
-- **Short while much is happening:** a war at its turning point, a siege, a succession in doubt, a plague at its height, a crisis about to break. Days to months, so the user sees it unfold.
-- **Long in quiet times:** when the matters under way are slow or settled. Years, decades or more, so the user sees change that only shows over time.
+- **Look at the whole world, not only its rulers and armies.** What is under way may lie in any part of it: the land (a drought, a flood season), the peoples (a plague, a famine, a migration), the economy (a shortage, a boom, a route closing), the culture (a schism, a movement spreading), the powers (a succession, a reform) or a conflict.
+- **Short while much is happening:** a war at its turning point, a siege, a succession in doubt, a plague or a famine at its height, a panic in the markets, a crisis about to break. Days to months, so the user sees it unfold.
+- **Long in quiet times:** when the matters under way are slow or settled: a people growing, a trade shifting, a faith spreading, a climate drifting. Years, decades or more, so the user sees change that only shows over time.
 - **A decree:** a span long enough for its first consequences to show, and short enough that they are told, not skipped.
 - Look at the span of the last steps in `chronicle`; change pace when the state of the world calls for it, not for variety's sake.
 

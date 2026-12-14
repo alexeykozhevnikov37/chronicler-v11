@@ -10,7 +10,7 @@ This document stands alone. It does not describe or refer to the code written fo
 
 On each user action the application moves the world forward by a span of time, applies a user decree, or answers a question. One model, the Chronicler, does all the judging and all the writing. All state of one world lives in one git repository.
 
-- History is sweeping, not character-driven.
+- History is sweeping, not character-driven, and it is the history of a whole world: politics is one of its seven aspects (§4).
 - Each world is its own git repository. The application opens one world at a time.
 - Each world sets a magic level: `none`, `low`, `medium` or `high`.
 - Invariant: nothing is told to the user that is not recorded in the repository when the action ends.
@@ -67,6 +67,8 @@ Rules:
 - A fact appears in one store only. When a step ends something in current events, the Chronicler removes it there and adds a history entry. When a step changes a fact of the knowledge base, the Chronicler edits the knowledge base and adds a history entry for what used to be true.
 - Not everything that ends deserves an entry. The Chronicler records what a later question or a later step could need.
 - The knowledge base does not restate what `world.yaml` says.
+
+**The aspects of a world.** A world has seven aspects: the land (regions, waters, climate, what lies in the ground); the peoples (who lives where, settlements, headcounts, how ordinary people live); the economy and techniques (goods, routes, markets, what people know how to make); the culture (faiths, languages, customs, learning); the powers (states and other bodies that decide, and how each rules); the conflicts (wars, feuds, tensions); and magic, as far as `world.yaml` allows it. For each aspect the knowledge base says how it is and works, and `current.md` says how it stands now, with its figures. Genesis writes every aspect (§8.8), a step moves every aspect or finds it quiet (§8.3), and the narrative joins them (§9). The prompts hold this rule; the lint cannot check it.
 
 ---
 
@@ -296,9 +298,9 @@ A decree is never checked against the knowledge base. A decree wins: where it co
 One Chronicler call with tools (§6, §7), covering the whole span, whether it is a day or a century.
 
 1. The app writes the notes of this prompt, if any (§8.2), and builds the input. The period runs from the day after the current date to the current date plus the span.
-2. **The call.** The Chronicler decides what happens in the period, in keeping with `world.yaml`, the knowledge base, the current events, the decree and the world notes, and scaled to the length of the period; a quiet period is a valid result. Through its tools it:
+2. **The call.** The Chronicler decides what happens in the period, in keeping with `world.yaml`, the knowledge base, the current events, the decree and the world notes, and scaled to the length of the period; a quiet period is a valid result. It goes through the seven aspects (§4) in the order in which causes run (land, magic, peoples, economy, culture, powers, conflicts), lets each take in what the ones before it did, and then lets what powers and wars did fall back on the others. The prompt gives the normal amount of change for each length of period and the common causes of each aspect, and the rules by which the world grows more particular with every step (specific named things, a cause in the files for each, ties to what exists, loose threads without plots). A decree does not crowd out the rest of the world. Where the files leave an aspect thin, the step fills what the period touches. Through its tools it:
    - reads the history it needs;
-   - updates `current.md` to the last day of the period;
+   - updates `current.md` to the last day of the period, in every aspect, with each figure worked out again for the whole period;
    - adds a history entry for what ended or was replaced (§4);
    - edits the knowledge base where a fact of it changed, or where something new that will last came into being;
    - applies the decree as a fixed fact;
@@ -326,7 +328,7 @@ The pause exists only in the running call: nothing is committed or tagged for it
 
 No time passes. The user's text cannot be empty. One Chronicler call with tools answers it.
 
-- The Chronicler answers from the three stores, reading history as it needs. What the world can answer, it answers.
+- The Chronicler answers from the three stores, reading history as it needs. What the world can answer, it answers, across the aspects the question reaches (§4) and with causes. A detail it establishes follows the rules by which the world is built: specific, caused, tied to what exists.
 - Where the present state of the world lacks a detail the answer needs, it may establish the detail: it writes it into the knowledge base or `current.md`, and may add a history entry for a detail of the past. It never contradicts what is recorded, never moves time, and leaves the header of `current.md` as it is.
 - A question that touches the Unknown is answered as not established, with the remark that the user can settle it by stating it in an Intervene action. A question about what will happen is answered as something only the passing of time will tell.
 - When it cannot tell what the question is about, it may call `clarify` once.
@@ -362,15 +364,15 @@ Genesis runs from the New world screen (§13.2). Nothing is written to disk unti
 
 1. **Premise.** The user enters the world's name, a description and optionally one map image. The name must not be empty and its world id must not be taken. The premise may name a known world, say that the world copies one, or describe a new imaginary one. The name is only a label: no call is given it.
 2. **Questions.** The Chronicler model may ask up to three questions, one at a time, when the description can be read in ways that give different worlds or leaves out what the world cannot be built without.
-3. **World sheet.** The model fills the sheet: whether this is a known world, magic level, magic notes, prolog, world notes, Imagined details and calendar (months, days per month, seasons, starting date). Imagined details are for a new world only: short statements of what Genesis invents beyond the user's words, each one line, at most `Limits.imagined_items` (40). The calendar is the standard one (January to December with their usual lengths, February 28 days, four seasons) unless the user specified another or the known world has its own. The user confirms or denies the sheet.
+3. **World sheet.** The model fills the sheet: whether this is a known world, magic level, magic notes, prolog, world notes, Imagined details and calendar (months, days per month, seasons, starting date). Imagined details are for a new world only: short statements of what Genesis invents beyond the user's words, each one line, at most `Limits.imagined_items` (40). They are spread over the seven aspects of a world (§4), so that no aspect the world has is left without one, and each states a thing that holds on the start date, not a plot. The prolog shows the whole world and how it works, not only who rules it. The calendar is the standard one (January to December with their usual lengths, February 28 days, four seasons) unless the user specified another or the known world has its own. The user confirms or denies the sheet.
 4. **Changes.** On deny, the user writes "Things to change" and may change the description and the map. The model may ask up to three more questions and fills a new sheet. There is no limit on rounds. A sheet call keeps nothing of the calls before it, so from the first deny on its input holds, in `changes`, every sheet sent back with the "Things to change" written against it (empty when only the description or the map changed), oldest first.
 5. **Repository.** On confirm the app creates the repository and writes, in code, `world.yaml` and `world_notes.md` from the sheet, `state.yaml` with the start date, `genesis/`, an empty `history.jsonl`, and a `knowledge/boundaries.md` with no lines. It commits them as the first commit, to which a failed world call is reset.
 6. **The world call.** One Chronicler call with tools (§7), given the premise, the questions with their answers, every "Things to change" and the confirmed sheet. It writes:
-   - the knowledge base: what is true of the world at its start date, the Imagined details among it, and the boundaries of the Unknown;
-   - `current.md`, dated the start date: how things stand at the start, with the starting figures;
-   - **for a known world only, history entries**: what is known of that world's past up to the start date, the most consequential first, at most `Limits.genesis_history` (300). In a new world `history_add` is refused: its past is established later, by Explore and by time.
+   - the knowledge base: what is true of the world at its start date in each of the seven aspects (§4), the land first, in particular named things with their causes; the Imagined details among it; and the boundaries of the Unknown. A gap the model can fill sensibly is filled, not made a boundary;
+   - `current.md`, dated the start date: how each aspect stands at the start, with its starting figures, which agree with each other;
+   - **for a known world only, history entries**: what is known of that world's past up to the start date, the most consequential first and from every aspect, at most `Limits.genesis_history` (300). In a new world `history_add` is refused: its past is established later, by Explore and by time.
 
-   For a known world it writes what it knows of that world at the start date and invents nothing; a copy differs only where the user says. Its final message is `{headline}`.
+   For a known world it writes what it knows of that world at the start date, in every aspect and not only its rulers and wars, and invents nothing; a copy differs only where the user says. For a new world it fills in everything a whole world has that the user's words and the sheet leave unsaid. Before it answers it checks that every aspect is written. Its final message is `{headline}`.
 7. **Checks.** The app lints everything written, as after a step, with the same revisions. A world call that fails is run once more; a second failure stops Genesis, deletes the new repository and returns the user to the confirmed sheet with the error.
 8. **End.** The app writes chronicle entry 0 from the sheet's prolog, commits, tags `P-0001` and, with a remote, pushes. The World screen opens; its first message is the Genesis message, whose response is the prolog. When writing, committing or tagging fails, the new repository is deleted and the user is returned to the confirmed sheet with the error; a Genesis stopped before the tag leaves no repository either. When only the push fails, the world is kept and the user is shown a warning that gives the git error and asks them to push with git before the next action.
 
@@ -390,10 +392,13 @@ The register steers both what happens and how it is told. It never overrides `wo
 
 **Narrative.** The Chronicler writes one narrative per step.
 
-- **Spine:** what drove the step, the most weighty first, plus what it means for the matters still open.
-- **Narrator rule:** wording and order are free. Every name, number and cause in the narrative is recorded in one of the three stores when the step ends.
-- **Coloring:** light, sound, weather in season and the mood of a crowd need no record if they assert no name, number, cause or motive and nothing a later step could contradict.
-- **Scale:** matters that deserve it are rendered concretely; long spans are summarised. A quiet step says what stayed the same.
+- **Spine:** what drove the step, the most weighty first, plus what it means for the matters still open. The weightiest matter may come from any aspect (§4).
+- **One world:** the aspects are joined along their causes into one story, never listed one by one.
+- **Margins:** about a quarter of the text gives the world its life: the season in the fields, the markets, customs, a minor event far from the centre. They come from the aspects the spine does not reach.
+- **Narrator rule:** wording and order are free. Every name, number and cause in the narrative is recorded in one of the three stores when the step ends; a margin that names a thing is a fact and is recorded.
+- **Coloring:** light, sound, weather in season, gesture and the mood of a crowd need no record if they assert no name, number, cause or motive and nothing a later step could contradict.
+- **Scale:** a week is told in days, places and people; a century in eras, reigns and what lasted. A quiet step says what stayed the same and how people lived through it. Length follows the weight of the period.
+- **Voice:** the narrative continues the story without retelling the last entries, in the world's own terms, with no file names, ids or mention of the system. It settles no boundary and hints at none.
 - The narrative never suggests the user's next action.
 
 ---
