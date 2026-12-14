@@ -9,7 +9,7 @@ from importlib import import_module
 import anthropic
 
 from .config import PROMPT_CACHE_TTL, Limits
-from .logs import log_request, log_tool_error, tool_label
+from .logs import log_request, log_retry, log_tool_error, tool_label
 from .schemas import api_schema
 from .tools import ToolError, WorldTools
 
@@ -52,7 +52,28 @@ def _transport_errors() -> tuple[type[Exception], ...]:
     return tuple(found)
 
 
-_API_ERRORS = (anthropic.APIError, *_transport_errors())
+_TRANSPORT_ERRORS = _transport_errors()
+_API_ERRORS = (anthropic.APIError, *_TRANSPORT_ERRORS)
+_PASSING_STATUSES = (408, 409, 429)
+_SERVER_ERRORS = 500
+_sleep = time.sleep
+
+
+def _passing(error: Exception) -> bool:
+    """Whether the same request may succeed a little later: the API was not reached, the connection was lost,
+    or the API answered that it is busy or broken."""
+    if isinstance(error, anthropic.APIStatusError):
+        return error.status_code in _PASSING_STATUSES or error.status_code >= _SERVER_ERRORS
+    return isinstance(error, (anthropic.APIConnectionError, *_TRANSPORT_ERRORS))
+
+
+def retry_waits(limits: Limits) -> list[float]:
+    """The waits between the attempts of one request: each twice the one before, `Limits.api_wait_s` in all."""
+    count = limits.api_attempts - 1
+    if count < 1:
+        return []
+    first = limits.api_wait_s / (2 ** count - 1)
+    return [first * 2 ** i for i in range(count)]
 
 
 class CallFailed(Exception):
@@ -125,14 +146,28 @@ class Conversation:
         if self.effort:
             output_config["effort"] = self.effort
         kwargs["output_config"] = output_config
-        t0 = time.monotonic()
-        try:
-            with self.client.messages.stream(**kwargs) as stream:
-                return stream.get_final_message()
-        except _API_ERRORS as e:
-            raise CallFailed("api", str(e)) from e
-        finally:
-            self.model_seconds += time.monotonic() - t0
+        waits = retry_waits(self.limits)
+        for attempt, wait in enumerate([*waits, None], start=1):
+            t0 = time.monotonic()
+            try:
+                with self.client.messages.stream(**kwargs) as stream:
+                    return stream.get_final_message()
+            except _API_ERRORS as e:
+                if wait is None or not _passing(e):
+                    raise CallFailed("api", str(e)) from e
+                log_retry(self.label, attempt + 1, len(waits) + 1, wait, str(e))
+            finally:
+                self.model_seconds += time.monotonic() - t0
+            self._wait(wait)
+
+    def _wait(self, seconds: float) -> None:
+        """Wait before the next attempt of a request, in short sleeps so that the user's stop ends it."""
+        while seconds > 0:
+            pause = min(seconds, self.limits.stop_poll_s)
+            _sleep(pause)
+            seconds -= pause
+            if self.stop is not None and self.stop():
+                raise Stopped()
 
     def _loop(self) -> str:
         for _ in range(self.limits.max_turns):
@@ -206,4 +241,4 @@ class Conversation:
 
 def make_client() -> object:
     """The API client; the one place the desktop app reaches `anthropic`."""
-    return anthropic.Anthropic()
+    return anthropic.Anthropic(max_retries=0)   # the retries are the app's own (`Conversation._request`)

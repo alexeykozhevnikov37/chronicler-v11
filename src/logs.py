@@ -118,6 +118,13 @@ def log_request(label: str, turn: int, usage, tools: list[str] | None = None) ->
                  label, turn, fresh, read, write, fresh + read + write, get("output_tokens"), used)
 
 
+def log_retry(label: str, attempt: int, attempts: int, wait: float, reason: str) -> None:
+    """One warning for a request that failed and is sent again: the call, the attempt that follows, the wait
+    before it and why the last one failed."""
+    _logger.warning("retry %s attempt=%d/%d wait=%.1f reason=%s", label, attempt, attempts, wait,
+                    " ".join(str(reason).split()))
+
+
 def log_invalid(label: str, noun: str, errors: list[str], attempt: int, attempts: int) -> None:
     """One warning for an answer that failed validation, with every error (the model's text is not logged)."""
     _logger.warning("call %s: invalid %s (attempt %d of %d): %s", label, noun, attempt, attempts, "; ".join(errors))

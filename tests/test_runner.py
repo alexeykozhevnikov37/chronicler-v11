@@ -12,7 +12,7 @@ from src.inputs import world_block
 from src.logs import _logger
 from src.prompts import compose_system
 from src.runner import (CUT_OFF_REPORT, CUT_OFF_STUB, CUT_OFF_TOOL, WRITTEN_STUB, CallFailed, Conversation, Stopped,
-                        Usage)
+                        Usage, make_client, retry_waits)
 from src.tools import WorldTools
 from tests.fakes import FakeClient, response, text, tool
 
@@ -47,6 +47,39 @@ def results(conv, request=1):
 
 def write(path="knowledge/lands.md", content=LANDS):
     return {"files": [{"path": path, "content": content}]}
+
+
+@pytest.fixture(autouse=True)
+def sleeps(monkeypatch):
+    """The waits between the attempts of a request are recorded, not slept."""
+    got = []
+    monkeypatch.setattr("src.runner._sleep", got.append)
+    return got
+
+
+def http():
+    """The HTTP library of the installed SDK."""
+    return pytest.importorskip("httpx2" if hasattr(anthropic._base_client, "httpx2") else "httpx")
+
+
+def no_connection():
+    return anthropic.APIConnectionError(message="getaddrinfo failed", request=http().Request("POST", "https://api"))
+
+
+def status_error(code):
+    reply = http().Response(code, request=http().Request("POST", "https://api"))
+    return anthropic.APIStatusError(f"status {code}", response=reply, body=None)
+
+
+def failing(errors):
+    """A responder that raises the errors in order and then answers."""
+    left = list(errors)
+
+    def responder(kw):
+        if left:
+            raise left.pop(0)
+        return final()
+    return responder
 
 
 @pytest.fixture
@@ -234,6 +267,55 @@ def test_a_connection_lost_mid_stream_is_an_api_failure(world, error):
     with pytest.raises(CallFailed) as e:
         conv.ask("Go.", SCHEMA)
     assert e.value.reason == "api" and "connection lost" in e.value.detail
+
+
+def test_retry_waits_double_and_add_up_to_the_limit():
+    waits = retry_waits(Limits())
+    assert len(waits) == Limits().api_attempts - 1 == 9
+    assert sum(waits) == pytest.approx(Limits().api_wait_s) and Limits().api_wait_s == 300
+    assert all(b == pytest.approx(2 * a) for a, b in zip(waits, waits[1:]))
+    assert retry_waits(Limits(api_attempts=1)) == []
+
+
+def test_a_request_that_cannot_connect_is_sent_again(world, sleeps, records):
+    conv = conversation(world, failing([no_connection(), no_connection()]), label="step")
+    assert conv.ask("Go.", SCHEMA) == DONE
+    assert len(conv.client.calls) == 3 and conv.turns == 1
+    assert sum(sleeps) == pytest.approx(sum(retry_waits(Limits())[:2]))
+    assert [line.split(" reason=")[0] for line in messages_of(records, "retry ")] == [
+        "retry step attempt=2/10 wait=0.6", "retry step attempt=3/10 wait=1.2"]
+
+
+def test_a_request_fails_after_its_attempts(world, sleeps):
+    conv = conversation(world, lambda kw: (_ for _ in ()).throw(no_connection()))
+    with pytest.raises(CallFailed) as e:
+        conv.ask("Go.", SCHEMA)
+    assert e.value.reason == "api" and "getaddrinfo failed" in e.value.detail
+    assert len(conv.client.calls) == Limits().api_attempts
+    assert sum(sleeps) == pytest.approx(Limits().api_wait_s)
+
+
+@pytest.mark.parametrize("code, calls", [(429, 2), (500, 2), (529, 2), (400, 1), (401, 1)])
+def test_only_a_passing_status_is_sent_again(world, code, calls):
+    conv = conversation(world, failing([status_error(code)]))
+    if calls == 1:
+        with pytest.raises(CallFailed):
+            conv.ask("Go.", SCHEMA)
+    else:
+        assert conv.ask("Go.", SCHEMA) == DONE
+    assert len(conv.client.calls) == calls
+
+
+def test_stop_ends_the_wait_for_the_next_attempt(world, sleeps):
+    conv = conversation(world, failing([no_connection()]), stop=lambda: bool(sleeps))
+    with pytest.raises(Stopped):
+        conv.ask("Go.", SCHEMA)
+    assert len(conv.client.calls) == 1 and sleeps == [Limits().stop_poll_s]
+
+
+def test_the_client_leaves_the_retries_to_the_app(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test")
+    assert make_client().max_retries == 0
 
 
 def test_stop_flag_raises_stopped_before_a_request(world):

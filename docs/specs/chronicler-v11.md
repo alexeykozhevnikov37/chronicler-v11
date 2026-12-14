@@ -338,7 +338,9 @@ After the call the app lints as in a step. `established` is non-empty exactly wh
 
 ### 8.6 A call that fails
 
-A call fails when the turn guard stops it, its answer is still invalid after its corrections, the lint still fails after its revisions, the answer was cut off too often, or the API fails after the SDK's own retries.
+A call fails when the turn guard stops it, its answer is still invalid after its corrections, the lint still fails after its revisions, the answer was cut off too often, or a request to the API fails after its attempts.
+
+A request that does not reach the API, loses its connection, or is answered with a passing error (HTTP 408, 409, 429, or 500 and above) is sent again by the app itself; the SDK's own retries are off. A request has `Limits.api_attempts` (10) attempts. The wait before each further attempt is twice the one before, and the waits add up to `Limits.api_wait_s` (300 seconds). Each attempt that follows is logged with its wait and the reason. The user's Stop ends the wait. Any other API error fails the request at once.
 
 1. The working tree is reset to the last tag (the notes of the prompt are written again) and the call is run once more from scratch. The user is not asked twice: the input of the second run carries the Inquiries and the clarifying question of the first run with their answers, as settled, and `ask_user` on a boundary already answered is refused. The history entries read in a run that failed are not counted (§5.4).
 2. If it fails again, the prompt is abandoned: the tree is reset to the last tag, nothing is tagged, and the user is told why. The world stays at its date.
@@ -433,6 +435,7 @@ Run by the app on the working tree after a step, an Explore and the Genesis worl
 | Answer cut off at the token limit | 2 repeats, then the call fails |
 | Answer corrections / lint revisions | 2 / 3 |
 | Retry of a failed call | 1 |
+| Attempts of one API request | 10; the waits between them double and add up to 300 seconds |
 | Headline / narrative / Explore reply | 140 characters / 1500 words / 800 words |
 | Inquiries per step | 2 |
 | Choice block | Brief of 3 sentences; 3 generated options of 200 characters |

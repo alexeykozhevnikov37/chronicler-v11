@@ -42,6 +42,9 @@ class Limits:
     answer_corrections: int = 2
     lint_revisions: int = 3
     call_retries: int = 1
+    api_attempts: int = 10
+    api_wait_s: float = 300.0
+    stop_poll_s: float = 0.5
     headline_chars: int = 140
     narrative_words: int = 1500
     reply_words: int = 800

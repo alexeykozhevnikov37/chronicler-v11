@@ -30,6 +30,7 @@ def test_limits_are_the_spec_values():
     assert (l.kb_files, l.kb_file_chars, l.kb_total_chars, l.kb_description_chars) == (40, 20_000, 200_000, 200)
     assert (l.history_prefetch, l.history_recent_prompts, l.labels_shown) == (40, 3, 300)
     assert (l.answer_corrections, l.lint_revisions, l.call_retries, l.cut_off_retries) == (2, 3, 1, 2)
+    assert (l.api_attempts, l.api_wait_s) == (10, 300.0)
     assert PROMPT_CACHE_TTL == "1h"
 
 
