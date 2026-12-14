@@ -1,7 +1,7 @@
 import pytest
 
-from src.prefs import (TONES, UNITS, clean_tone_note, load_tone, load_units, prefs_path, save_tone,
-                              save_units)
+from src.config import Limits
+from src.prefs import UNITS, load_register, load_units, prefs_path, save_register, save_units
 
 
 def test_default_is_si(tmp_path):
@@ -37,40 +37,25 @@ def test_prefs_path_env_override(tmp_path, monkeypatch):
     assert prefs_path() == tmp_path / "x.json"
 
 
-def test_tone_defaults_and_round_trip(tmp_path):
-    p = tmp_path / "prefs.json"
-    assert TONES == ("all-round", "epic", "realistic", "intrigue", "other")
-    assert load_tone(tmp_path / "none.json", 200) == ("all-round", "")
-    save_tone(p, "epic")
-    assert load_tone(p, 200) == ("epic", "")
-    save_tone(p, "other", "Dry and grim")
-    assert load_tone(p, 200) == ("other", "Dry and grim")
-    save_tone(p, "realistic", "dropped: only `other` keeps a note")
-    assert load_tone(p, 200) == ("realistic", "")
+def test_register_default_when_missing_invalid_or_off_step(tmp_path):
+    p = tmp_path / "preferences.json"
+    assert load_register(p, Limits()) == 50
+    for bad in ('{"register": 55}', '{"register": 110}', '{"register": -10}', '{"register": "x"}',
+                '{"register": true}', '{"register": 80.0}', "not json"):
+        p.write_text(bad, encoding="utf-8")
+        assert load_register(p, Limits()) == 50, bad
 
 
-def test_tone_and_units_do_not_erase_each_other(tmp_path):
-    p = tmp_path / "prefs.json"
+def test_register_follows_the_limits(tmp_path):
+    p = tmp_path / "preferences.json"
+    lim = Limits(register_step=5, register_default=20)
+    assert load_register(p, lim) == 20
+    save_register(p, 55)
+    assert load_register(p, lim) == 55
+
+
+def test_saving_register_keeps_units(tmp_path):
+    p = tmp_path / "preferences.json"
     save_units(p, "US")
-    save_tone(p, "epic")
-    assert load_units(p) == "US" and load_tone(p, 200) == ("epic", "")
-    save_units(p, "SI")
-    assert load_tone(p, 200) == ("epic", "")
-
-
-def test_broken_or_unknown_tone_gives_the_default(tmp_path):
-    p = tmp_path / "prefs.json"
-    for text in ("{not json", '{"tone": "grim"}', "[1]", '{"tone": 5}'):
-        p.write_text(text, encoding="utf-8")
-        assert load_tone(p, 200) == ("all-round", "")
-    with pytest.raises(ValueError):
-        save_tone(p, "grim")
-
-
-def test_tone_note_is_one_line_and_capped(tmp_path):
-    assert clean_tone_note("  two\nlines  here ", 200) == "two lines here"
-    assert clean_tone_note("x" * 300, 200) == "x" * 200
-    p = tmp_path / "prefs.json"
-    p.write_text('{"tone": "other", "tone_note": "a\\nb ' + "y" * 300 + '"}', encoding="utf-8")
-    tone, note = load_tone(p, 20)
-    assert tone == "other" and len(note) <= 20 and "\n" not in note
+    save_register(p, 80)
+    assert (load_units(p), load_register(p, Limits())) == ("US", 80)

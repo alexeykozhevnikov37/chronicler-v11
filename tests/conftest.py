@@ -2,14 +2,15 @@ import json
 
 import pytest
 
+from src.config import Settings
 from src.gitops import Repo
+from src.prompts import CALL_KINDS, prompt_name
 from src.textio import dump_yaml, write_text
 from tests.fake_repo import FakeRepo
 from tests.repo_builders import Tamper, build_genesis_repo
 
 collect_ignore = [
-    "ui", "test_config.py", "test_prefs.py", "test_prompts.py", "test_notes.py", "test_logs.py",
-    "test_worlds.py", "test_runner.py", "test_chron.py", "test_genesis.py", "test_session.py",
+    "ui", "test_logs.py", "test_worlds.py", "test_runner.py", "test_chron.py", "test_genesis.py", "test_session.py",
 ]
 
 
@@ -108,6 +109,22 @@ def git_env(tmp_path, monkeypatch):
     for who in ("AUTHOR", "COMMITTER"):
         monkeypatch.setenv(f"GIT_{who}_NAME", "Tester")
         monkeypatch.setenv(f"GIT_{who}_EMAIL", "tester@example.com")
+
+
+@pytest.fixture
+def prompts(tmp_path):
+    """A prompts folder with the eight files, each saying only which one it is."""
+    folder = tmp_path / "prompts"
+    for kind in CALL_KINDS:
+        write_text(folder / prompt_name(kind), f"KIND={kind}\n")
+    for units in ("SI", "US"):
+        write_text(folder / f"Units-{units}.md", f"UNITS={units}\n")
+    return folder
+
+
+@pytest.fixture
+def settings(tmp_path, prompts, git_env):
+    return Settings(worlds_home=tmp_path / "worlds", prompts_dir=prompts, logs_dir=tmp_path / "logs")
 
 
 @pytest.fixture

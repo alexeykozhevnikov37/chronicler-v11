@@ -1,13 +1,17 @@
-"""The user's preferences that live outside any world and outside the configuration file (v10 §17.1)."""
+"""The user's preferences that live outside any world and outside the configuration file (§13.1)."""
+from __future__ import annotations
+
 import json
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from src.textio import write_text
 
+if TYPE_CHECKING:
+    from src.config import Limits    # config imports this module
+
 UNITS = ("SI", "US")
-TONES = ("all-round", "epic", "realistic", "intrigue", "other")
-DEFAULT_TONE = "all-round"
 PREFS_ENV = "CHRONICLER_PREFS"
 
 
@@ -41,23 +45,15 @@ def save_units(path: Path, units: str) -> None:
     _save(path, units=units)
 
 
-def clean_tone_note(note: str, limit: int) -> str:
-    """The one-line note of the `other` tone: whitespace collapsed, at most `limit` characters."""
-    return " ".join(str(note).split())[:limit].rstrip()
+def load_register(path: Path, limits: Limits) -> int:
+    """The saved register; the default when the file is missing or unreadable, or the value is not one of the
+    slider's steps (§9)."""
+    value = _load(path).get("register")
+    if (type(value) is int and limits.register_min <= value <= limits.register_max
+            and (value - limits.register_min) % limits.register_step == 0):
+        return value
+    return limits.register_default
 
 
-def load_tone(path: Path, limit: int) -> tuple[str, str]:
-    """The saved tone and its note; ("all-round", "") when the file is missing, unreadable or names an unknown tone.
-    The note is kept only for `other`."""
-    data = _load(path)
-    tone = data.get("tone")
-    if tone not in TONES:
-        return DEFAULT_TONE, ""
-    note = data.get("tone_note")
-    return tone, clean_tone_note(note, limit) if tone == "other" and isinstance(note, str) else ""
-
-
-def save_tone(path: Path, tone: str, note: str = "") -> None:
-    if tone not in TONES:
-        raise ValueError(f"unknown tone {tone!r}; expected one of {', '.join(TONES)}")
-    _save(path, tone=tone, tone_note=note if tone == "other" else "")
+def save_register(path: Path, value: int) -> None:
+    _save(path, register=value)

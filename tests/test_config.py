@@ -2,201 +2,118 @@ from pathlib import Path
 
 import pytest
 
+import src
+from src import config
+from src.config import (DEFAULT_EFFORT, DEFAULT_MODELS, LOGS_DIR, PROMPT_CACHE_TTL, PROMPTS_DIR, AppConfig, Limits,
+                        load_settings, world_config)
+from src.prompts import CALL_KINDS
 
-def test_limits_defaults():
-    from src.config import Limits
-    l = Limits()
-    assert (l.dossier_own, l.max_turns) == (25, 50)
-    assert (l.dossier_candidates, l.dossier_reserved_oldest, l.canon_line_chars, l.log_bytes) == (40, 4, 700, 5_000_000)
-    assert l.tool_batch_files >= l.dossier_own + 5
-    assert (l.traits_max, l.imagined_items) == (3, 40)
-
-
-def test_plan_9_limits():
-    from src.config import Limits
-    l = Limits()
-    assert (l.canon_line_chars, l.observations_max, l.observation_chars, l.explore_observation_rows) == (700, 40, 200, 1)
-    assert (l.report_words, l.headline_chars, l.genesis_entities) == (1000, 140, 40)
-    assert (l.genesis_max_tokens, l.domain_max_tokens, l.cut_off_retries) == (32000, 32000, 2)
-    assert not hasattr(l, "upstream_events")
+ROOT = Path(src.__file__).resolve().parent.parent
 
 
-def test_settings_defaults_and_file(tmp_path, monkeypatch):
-    from pathlib import Path
-    from src.config import load_settings, world_config
+@pytest.fixture(autouse=True)
+def no_user_files(tmp_path, monkeypatch):
+    """No test reads the configuration or the preferences of the machine it runs on."""
     monkeypatch.setenv("CHRONICLER_CONFIG", str(tmp_path / "none.toml"))
-    s = load_settings()
-    assert s.worlds_home == Path.home() / "Chronicler" / "worlds" and s.remote == "origin"
-    p = tmp_path / "c.toml"
-    p.write_text('[app]\nworlds_home="W"\n[limits]\nongoing_shown=5\n', encoding="utf-8")
-    s = load_settings(p)
-    c = world_config(s, "valdoria")
-    assert (c.repo, c.agent, c.world) == (Path("W/valdoria"), Path("W/.agents/valdoria"), "valdoria")
-    assert c.limits.ongoing_shown == 5 and c.world_rel == ""
-    p.write_text('[limits]\nnope=1\n', encoding="utf-8")
-    with pytest.raises(ValueError):
-        load_settings(p)
+    monkeypatch.setenv("CHRONICLER_PREFS", str(tmp_path / "none.json"))
+    monkeypatch.delenv("CHRONICLER_LOG_DIR", raising=False)
 
 
-def test_settings_env_path_models_and_prompts(tmp_path, monkeypatch):
-    from src.config import PROMPTS_DIR, load_settings
-    p = tmp_path / "e.toml"
-    p.write_text('[app]\nbranch="main"\nprompts_dir="p"\n[models]\neconomy="claude-sonnet-5-5"\n'
-                 '[effort]\neconomy="low"\n', encoding="utf-8")
-    monkeypatch.setenv("CHRONICLER_CONFIG", str(p))
-    s = load_settings()
-    assert s.branch == "main" and s.prompts_dir.name == "p" and s.effort["economy"] == "low"
-    assert s.models["economy"] == "claude-sonnet-5-5" and s.models["factions"] == "claude-haiku-5-5"
-    assert PROMPTS_DIR.name == "prompts"
-    p.write_text('[models]\nbard="x"\n', encoding="utf-8")
-    with pytest.raises(ValueError, match="bard"):
-        load_settings()
+def write(tmp_path, text: str) -> Path:
+    path = tmp_path / "c.toml"
+    path.write_text(text, encoding="utf-8")
+    return path
 
 
-def test_plan4_limits():
-    from src.config import Limits
+def test_limits_are_the_spec_values():
     l = Limits()
-    assert (l.genesis_questions, l.genesis_corrections, l.choice_options, l.option_chars,
-            l.brief_sentences, l.explore_questions, l.confirm_preflights, l.ongoing_shown,
-            l.load_rows, l.ongoing_rows) == (3, 1, 3, 200, 3, 1, 1, 7, 5, 5)
+    assert (l.kb_files, l.kb_file_chars, l.kb_total_chars, l.kb_description_chars) == (40, 20_000, 200_000, 200)
+    assert (l.history_prefetch, l.history_recent_prompts, l.labels_shown) == (40, 3, 300)
+    assert (l.answer_corrections, l.lint_revisions, l.call_retries, l.cut_off_retries) == (2, 3, 1, 2)
+    assert not hasattr(l, "calls_per_tick") and not hasattr(l, "canon_world")
+    assert PROMPT_CACHE_TTL == "1h"
 
 
-def test_roles_tables():
-    from src import roles
-    assert roles.ROLES[0] == "environment" and roles.ROLES[-1] == "continuity"
-    assert roles.FOLDER["conflict"] == "conflicts" and roles.TECH_FILE["environment"] is None
-    assert roles.TECH_READ["arcana"] == ("general", "arcana")
-    assert roles.owner_of("conflicts/border-feud.md") == "conflict"
-    assert roles.owner_of("canon/general.md") is None
+def test_default_models_per_call_kind():
+    assert set(DEFAULT_MODELS) == set(CALL_KINDS)
+    assert DEFAULT_MODELS["step"] == DEFAULT_MODELS["genesis-world"] == "claude-sonnet-5-5"
+    assert DEFAULT_MODELS["intake"] == DEFAULT_MODELS["span"] == "claude-haiku-5-5"
+
+
+def test_every_call_kind_defaults_to_low_effort():
+    assert DEFAULT_EFFORT == {k: "low" for k in CALL_KINDS}
+    assert load_settings().effort == DEFAULT_EFFORT
+
+
+def test_settings_file_is_beside_the_application(monkeypatch, tmp_path):
+    monkeypatch.delenv("CHRONICLER_CONFIG", raising=False)
+    assert config.default_config_path() == Path(config.__file__).resolve().parent.parent / "chronicler.toml"
+
+
+def test_config_environment_variable_overrides_the_path(tmp_path, monkeypatch):
+    monkeypatch.setenv("CHRONICLER_CONFIG", str(write(tmp_path, '[app]\nbranch = "main"\n')))
+    assert load_settings().branch == "main"
+
+
+def test_settings_defaults():
+    s = load_settings()
+    assert s.worlds_home == Path.home() / "Chronicler" / "worlds"
+    assert (s.branch, s.remote) == ("master", "origin")
+    assert (s.prompts_dir, s.logs_dir) == (PROMPTS_DIR, LOGS_DIR)
+    assert (PROMPTS_DIR, LOGS_DIR) == (ROOT / "prompts", ROOT / "logs")
+
+
+@pytest.mark.parametrize("text, message", [
+    ("[limits]\nx = 1\n", "unknown limit: x"),
+    ('[models]\nx = "m"\n', "unknown call kind: x"),
+    ('[effort]\nx = "low"\n', "unknown call kind: x"),
+])
+def test_unknown_limit_and_unknown_model_key_raise(tmp_path, text, message):
+    with pytest.raises(ValueError, match=message):
+        load_settings(write(tmp_path, text))
+
+
+def test_toml_overrides_limits_models_effort_and_paths(tmp_path):
+    s = load_settings(write(tmp_path, '[app]\nworlds_home = "W"\nbranch = "main"\nremote = "up"\n'
+                                      'prompts_dir = "P"\nlogs_dir = "L"\n'
+                                      '[limits]\nongoing_shown = 5\n'
+                                      '[models]\ngenesis-world = "some-model"\n'
+                                      '[effort]\nstep = "high"\n'))
+    assert (s.worlds_home, s.prompts_dir, s.logs_dir) == (Path("W"), Path("P"), Path("L"))
+    assert (s.branch, s.remote, s.limits.ongoing_shown) == ("main", "up", 5)
+    assert s.models == {**DEFAULT_MODELS, "genesis-world": "some-model"}
+    assert s.effort == {**DEFAULT_EFFORT, "step": "high"}
+
+
+def test_world_config(tmp_path):
+    s = load_settings(write(tmp_path, '[app]\nworlds_home = "W"\nbranch = "main"\n[limits]\nongoing_shown = 5\n'))
+    c = world_config(s, "valdoria")
+    assert isinstance(c, AppConfig)
+    assert (c.repo, c.world, c.branch, c.remote) == (Path("W/valdoria"), "valdoria", "main", "origin")
+    assert (c.models, c.effort, c.prompts_dir) == (s.models, s.effort, s.prompts_dir)
+    assert (c.limits, c.units, c.register) == (s.limits, s.units, s.register)
+
+
+def test_logs_dir_environment_variable_wins(tmp_path, monkeypatch):
+    path = write(tmp_path, '[app]\nlogs_dir = "L"\n')
+    monkeypatch.setenv("CHRONICLER_LOG_DIR", str(tmp_path / "E"))
+    assert load_settings(path).logs_dir == tmp_path / "E"
+
+
+def test_settings_carry_units_and_register_from_prefs(tmp_path, monkeypatch):
+    prefs = tmp_path / "prefs.json"
+    prefs.write_text('{"units": "US", "register": 80}', encoding="utf-8")
+    monkeypatch.setenv("CHRONICLER_PREFS", str(prefs))
+    s = load_settings()
+    assert (s.units, s.register) == ("US", 80)
+    c = world_config(s, "testia")
+    assert (c.units, c.register) == ("US", 80)
+    monkeypatch.setenv("CHRONICLER_PREFS", str(tmp_path / "missing.json"))
+    s = load_settings()
+    assert (s.units, s.register) == ("SI", 50)
 
 
 def test_textio_yaml_keeps_dates_as_strings():
     from src.textio import dump_yaml, load_yaml
     assert load_yaml("d: 1000-01-01\n") == {"d": "1000-01-01"}
     assert load_yaml(dump_yaml({"b": 1, "a": "é"})) == {"b": 1, "a": "é"}
-
-
-def test_world_fixture(world):
-    assert (world / "factions" / "karth.md").exists()
-
-
-def test_new_limits():
-    from src.config import Limits
-    l = Limits()
-    assert (l.max_tokens, l.calls_per_tick, l.report_corrections, l.lint_revisions) == (16000, 16, 3, 3)
-
-
-def test_default_models(tmp_path):
-    from src.config import AppConfig
-    m = AppConfig(repo=tmp_path, agent=tmp_path, world="t").models
-    assert m["economy"] == m["conflict"] == "claude-haiku-5-5"
-    assert m["continuity"] == m["chronicler"] == "claude-sonnet-5-5"
-
-
-def test_plan3_limits():
-    from src.config import Limits
-    l = Limits()
-    assert (l.followups_per_tick, l.audit_revisions, l.inquiries_per_step, l.call_retries) == (3, 3, 2, 1)
-
-
-def test_easy_chronicler_calls_default_to_haiku():
-    from src.config import DEFAULT_MODELS, chronicler_model_key
-    for kind in ("intake", "span", "explore_answer", "genesis-turn", "genesis-world", "genesis-fix",
-                 "genesis-environment", "genesis-arcana", "genesis-population", "genesis-economy",
-                 "genesis-culture", "genesis-factions", "genesis-conflict"):
-        assert DEFAULT_MODELS[chronicler_model_key(kind)] == "claude-haiku-5-5"
-    assert DEFAULT_MODELS["chronicler"] == "claude-sonnet-5-5"
-    assert chronicler_model_key("chronicle") not in DEFAULT_MODELS
-
-
-def test_chronicler_model_can_be_set_per_kind(tmp_path):
-    from src.config import load_settings
-    f = tmp_path / "c.toml"
-    f.write_text('[models]\nchronicler_chronicle = "m-x"\nchronicler_intake = "m-y"\n', encoding="utf-8")
-    m = load_settings(f).models
-    assert m["chronicler_chronicle"] == "m-x" and m["chronicler_intake"] == "m-y"
-    assert m["chronicler_span"] == "claude-haiku-5-5"
-
-
-def test_a_genesis_kind_can_have_its_own_model(tmp_path):
-    from src.config import chronicler_model_key, load_settings
-    from src.prompts import genesis_kind
-    f = tmp_path / "c.toml"
-    f.write_text('[models]\nchronicler_genesis-world = "some-model"\n', encoding="utf-8")
-    m = load_settings(f).models
-    assert genesis_kind("world") == "genesis-world"
-    assert m[chronicler_model_key(genesis_kind("world"))] == "some-model"
-
-
-def test_unknown_chronicler_kind_in_models_is_rejected(tmp_path):
-    import pytest
-    from src.config import load_settings
-    f = tmp_path / "c.toml"
-    f.write_text('[models]\nchronicler_nope = "m"\n', encoding="utf-8")
-    with pytest.raises(ValueError, match="unknown role"):
-        load_settings(f)
-
-
-def test_logs_dir_default_is_the_project_logs_folder(tmp_path, monkeypatch):
-    import src
-    from src.config import load_settings
-    monkeypatch.delenv("CHRONICLER_LOG_DIR", raising=False)
-    s = load_settings(tmp_path / "none.toml")
-    assert s.logs_dir == Path(src.__file__).resolve().parent.parent / "logs"
-
-
-def test_logs_dir_from_toml_and_env(tmp_path, monkeypatch):
-    from src.config import load_settings
-    monkeypatch.delenv("CHRONICLER_LOG_DIR", raising=False)
-    p = tmp_path / "c.toml"
-    p.write_text('[app]\nlogs_dir = "L"\n', encoding="utf-8")
-    assert load_settings(p).logs_dir == Path("L")
-    monkeypatch.setenv("CHRONICLER_LOG_DIR", str(tmp_path / "E"))
-    assert load_settings(p).logs_dir == tmp_path / "E"
-
-
-def test_settings_read_units_from_prefs(tmp_path, monkeypatch):
-    from src.config import load_settings
-    prefs = tmp_path / "prefs.json"
-    prefs.write_text('{"units": "US"}', encoding="utf-8")
-    monkeypatch.setenv("CHRONICLER_PREFS", str(prefs))
-    assert load_settings(tmp_path / "none.toml").units == "US"
-    monkeypatch.setenv("CHRONICLER_PREFS", str(tmp_path / "missing.json"))
-    assert load_settings(tmp_path / "none.toml").units == "SI"
-
-
-def test_settings_read_tone_from_prefs(tmp_path, monkeypatch):
-    from src.config import TONE_DIR, load_settings, world_config
-    prefs = tmp_path / "prefs.json"
-    prefs.write_text('{"tone": "other", "tone_note": "Dry and grim"}', encoding="utf-8")
-    monkeypatch.setenv("CHRONICLER_PREFS", str(prefs))
-    s = load_settings(tmp_path / "none.toml")
-    assert (s.tone, s.tone_note, s.tone_dir) == ("other", "Dry and grim", TONE_DIR)
-    c = world_config(s, "testia")
-    assert (c.tone, c.tone_note, c.tone_dir) == ("other", "Dry and grim", TONE_DIR)
-    monkeypatch.setenv("CHRONICLER_PREFS", str(tmp_path / "missing.json"))
-    assert load_settings(tmp_path / "none.toml").tone == "all-round"
-
-
-def test_tone_dir_comes_from_the_app_table(tmp_path, monkeypatch):
-    from src.config import load_settings
-    monkeypatch.setenv("CHRONICLER_PREFS", str(tmp_path / "missing.json"))
-    p = tmp_path / "c.toml"
-    p.write_text('[app]\ntone_dir = "T"\n', encoding="utf-8")
-    assert load_settings(p).tone_dir == Path("T")
-
-
-def test_every_agent_defaults_to_low_effort(tmp_path, monkeypatch):
-    from src.config import DEFAULT_EFFORT, chronicler_model_key, load_settings
-    from src.prompts import CHRONICLER_KINDS
-    from src.roles import ROLES
-    monkeypatch.setenv("CHRONICLER_CONFIG", str(tmp_path / "none.toml"))
-    s = load_settings()
-    assert s.effort == DEFAULT_EFFORT
-    keys = [*ROLES, "chronicler", *(chronicler_model_key(k) for k in CHRONICLER_KINDS)]
-    assert all(s.effort[k] == "low" for k in keys)
-    p = tmp_path / "e.toml"
-    p.write_text('[effort]\nfactions="high"\n', encoding="utf-8")
-    monkeypatch.setenv("CHRONICLER_CONFIG", str(p))
-    s = load_settings()
-    assert s.effort["factions"] == "high" and s.effort["economy"] == "low"

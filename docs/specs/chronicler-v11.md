@@ -556,4 +556,4 @@ A menu button (☰) on the Genesis screens and the World screen opens an overlay
 - Python with the official `anthropic` package, PySide6 and git.
 - An Anthropic API credential available to the application.
 - Optionally one remote per world repository, with credentials that work without a prompt.
-- The application's own configuration (worlds home, models, efforts, limits, remote name) lives in a file beside the application, not in any world.
+- The application's own configuration (worlds home, models, efforts, limits, remote name) lives in a file beside the application, not in any world. The file is `chronicler.toml` in the application folder (the parent of `src/`); `CHRONICLER_CONFIG` overrides the path.
