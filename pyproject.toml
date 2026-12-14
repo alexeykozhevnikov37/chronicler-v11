@@ -12,10 +12,10 @@ dependencies = ["pyyaml", "anthropic", "jsonschema", "PySide6"]
 dev = ["pytest", "pytest-xdist", "pytest-qt"]
 
 [project.gui-scripts]
-chronicler = "chronicler.ui.app:main"
+chronicler = "src.ui.app:main"
 
 [tool.setuptools]
-packages = ["chronicler", "chronicler.ui"]
+packages = ["src", "src.ui"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

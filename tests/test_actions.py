@@ -3,13 +3,13 @@ from dataclasses import replace
 
 import pytest
 
-from chronicler.actions import (Declined, InputRejected, IntakeNote, check_span, intake, run_intervene,
+from src.actions import (Declined, InputRejected, IntakeNote, check_span, intake, run_intervene,
                                 run_observe, span_words, write_notes)
-from chronicler.blocks import Choice
-from chronicler.calendar import Span
-from chronicler.runner import CallFailed, Stopped
-from chronicler.step import StepError
-from chronicler.textio import read_text
+from src.blocks import Choice
+from src.calendar import Span
+from src.runner import CallFailed, Stopped
+from src.step import StepError
+from src.textio import read_text
 from tests.fakes import (DECREE, Asker, FakeClient, brief_of, chron_defaults, chron_json, first_brief,
                          intakes, kind_of, payload_of, preflights, quiet_all, role_of, scripted_agent)
 
@@ -28,7 +28,7 @@ def test_observe_lets_chronicler_choose_and_clamps(app, monkeypatch):
     app.progress = events.append
     client(app, **{"chronicler:span": lambda kw: [chron_json(
         {"years": 2000000, "months": 0, "days": 0, "reason": "quiet"})]})
-    monkeypatch.setattr("chronicler.actions.run_step", lambda app, span: span)
+    monkeypatch.setattr("src.actions.run_step", lambda app, span: span)
     o = run_observe(app, None)
     assert {"kind": "span", "years": 1000000, "months": 0, "days": 0} in events
     assert o.result == Span(1000000, 0, 0)

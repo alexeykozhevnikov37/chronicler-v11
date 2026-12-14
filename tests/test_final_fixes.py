@@ -3,13 +3,13 @@ import os
 
 import pytest
 
-from chronicler.calendar import parse_date, parse_span
-from chronicler.entity import dump_entity, load_entity
-from chronicler.gitops import GitError, GuardResult, LockError
-from chronicler.index import archive_sweep, build_index, restore
-from chronicler.config import Limits
-from chronicler.textio import write_text
-from chronicler.tools import ToolBox, ToolError, minimal_set
+from src.calendar import parse_date, parse_span
+from src.entity import dump_entity, load_entity
+from src.gitops import GitError, GuardResult, LockError
+from src.index import archive_sweep, build_index, restore
+from src.config import Limits
+from src.textio import write_text
+from src.tools import ToolBox, ToolError, minimal_set
 
 
 

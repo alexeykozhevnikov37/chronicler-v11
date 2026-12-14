@@ -1,5 +1,5 @@
-from chronicler.report import Report
-from chronicler.reports import (append_correction, latest_reports, load_report, report_path,
+from src.report import Report
+from src.reports import (append_correction, latest_reports, load_report, report_path,
                                 reports_of_tick, write_report)
 
 PERIOD = {"from": "100-01-02", "to": "110-01-01"}

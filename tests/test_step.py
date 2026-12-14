@@ -1,12 +1,12 @@
 import pytest
 
-from chronicler.calendar import Span, WorldDate
-from chronicler.notes import NoteChange
-from chronicler.runner import CallFailed, Stopped
-from chronicler.state import load_state
-from chronicler.step import StepError, answer_inquiry, run_step
-from chronicler.decree import Answer
-from chronicler.textio import read_text
+from src.calendar import Span, WorldDate
+from src.notes import NoteChange
+from src.runner import CallFailed, Stopped
+from src.state import load_state
+from src.step import StepError, answer_inquiry, run_step
+from src.decree import Answer
+from src.textio import read_text
 from tests.fakes import (FakeClient, brief_of, continuity_with, fail_first, quiet_all, quiet_with,
                          raise_once, response, role_of, scripted_agent)
 
@@ -109,8 +109,8 @@ def test_end_of_step_failure_abandons_prompt(app, exc):
 
 
 def test_end_of_step_failure_abandons_intervention(app):
-    from chronicler.decree import Decree
-    from chronicler.step import run_intervention
+    from src.decree import Decree
+    from src.step import run_intervention
     head, live = app.repo.head(), app.repo.live_prompts()
     app.end_of_step = lambda step: (_ for _ in ()).throw(CallFailed("refusal"))
     app.client = FakeClient(scripted_agent(quiet_all()))
@@ -120,8 +120,8 @@ def test_end_of_step_failure_abandons_intervention(app):
 
 
 def test_end_of_tick_is_not_called_for_a_zero_pass(app):
-    from chronicler.calendar import Calendar
-    from chronicler.tick import _world_yaml, run_zero_pass
+    from src.calendar import Calendar
+    from src.tick import _world_yaml, run_zero_pass
     called = []
     app.end_of_tick = lambda ts, ctx: called.append(ts.tick)
     app.client = FakeClient(scripted_agent(quiet_all()))

@@ -1,11 +1,11 @@
-from chronicler.brief import about_status, build_continuity_brief
-from chronicler.calendar import WorldDate
-from chronicler.call import run_agent_call
-from chronicler.config import Limits
-from chronicler.inbox import Inbox
-from chronicler.index import Tombstone, build_index
-from chronicler.packet import build_packet, call_summary, changed_domains, mechanical_findings
-from chronicler.textio import dump_yaml, load_yaml
+from src.brief import about_status, build_continuity_brief
+from src.calendar import WorldDate
+from src.call import run_agent_call
+from src.config import Limits
+from src.inbox import Inbox
+from src.index import Tombstone, build_index
+from src.packet import build_packet, call_summary, changed_domains, mechanical_findings
+from src.textio import dump_yaml, load_yaml
 from tests.fakes import FakeClient, quiet_with, scripted_agent
 from tests.test_call import ctx  # noqa: F401
 
@@ -141,7 +141,7 @@ def test_observations_do_not_make_a_domain_changed():
 
 
 def test_mechanical_findings_skip_observations(world):
-    from chronicler.textio import write_text
+    from src.textio import write_text
     write_text(world / "observations" / "economy.md", "The following observations are true on 100-01-01.\n\n- karth-city grows.\n")
     ix = build_index(world)
     ix.tombstones["karth-city"] = _tomb("karth-city")

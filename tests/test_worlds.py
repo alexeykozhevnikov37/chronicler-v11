@@ -3,8 +3,8 @@ from pathlib import Path
 
 import pytest
 
-from chronicler.config import Settings
-from chronicler.worlds import GENESIS_MARKER, WorldEntry, clean_unfinished, list_worlds, world_id
+from src.config import Settings
+from src.worlds import GENESIS_MARKER, WorldEntry, clean_unfinished, list_worlds, world_id
 
 
 @pytest.mark.parametrize("name,id", [("Valdoria", "valdoria"), ("The Grey  Isles!", "the-grey-isles"),
@@ -41,7 +41,7 @@ def test_list_worlds_missing_home(tmp_path):
 
 
 def test_read_genesis_debug_tolerates_a_missing_or_broken_file(tmp_path):
-    from chronicler.worlds import GENESIS_DEBUG, read_genesis_debug
+    from src.worlds import GENESIS_DEBUG, read_genesis_debug
     assert read_genesis_debug(tmp_path) == []
     (tmp_path / GENESIS_DEBUG).write_text('{not json', encoding='utf-8')
     assert read_genesis_debug(tmp_path) == []

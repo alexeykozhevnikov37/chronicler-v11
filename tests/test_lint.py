@@ -1,10 +1,10 @@
 import shutil
-from chronicler.lint import *
-from chronicler.index import build_index
-from chronicler.entity import load_entity, dump_entity
-from chronicler.calendar import Period, WorldDate
-from chronicler.config import Limits
-from chronicler.textio import write_text, read_text
+from src.lint import *
+from src.index import build_index
+from src.entity import load_entity, dump_entity
+from src.calendar import Period, WorldDate
+from src.config import Limits
+from src.textio import write_text, read_text
 
 P = Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1))
 
@@ -19,7 +19,7 @@ def edit(after, path, **kw):
 def run(world, after, changed, role="factions", mode="tick", own=(), observe=True):
     """Lints a call; unless `observe` is false, the calling role's observations file (dated the period end)
     is written into `after` first, the way a tick call must."""
-    from chronicler.observations import path_of
+    from src.observations import path_of
     changed = list(changed)
     if observe and mode == "tick" and role in DOMAIN_ROLES:
         write_text(after / path_of(role), f"The following observations are true on {P.end}.\n\n- Figures.\n")
@@ -164,7 +164,7 @@ GOOD = "The following observations are true on {d}.\n\n- Grain is cheap.\n"
 
 
 def _obs(after, role, date="110-01-01", body=None):
-    from chronicler.observations import path_of
+    from src.observations import path_of
     write_text(after / path_of(role), body if body is not None else GOOD.format(d=date))
     return path_of(role)
 
@@ -186,7 +186,7 @@ def test_tick_call_must_rewrite_its_observations(world, tmp_path):
 
 
 def test_unchanged_observations_say_what_the_agent_did_wrong(world, tmp_path):
-    from chronicler.observations import path_of
+    from src.observations import path_of
     write_text(world / path_of("economy"), GOOD.format(d="100-01-01"))
     after = setup(world, tmp_path)
     errs = run(world, after, [], role="economy", observe=False)
@@ -210,7 +210,7 @@ def test_explore_changes_one_observation_line(world, tmp_path):
 
 def test_world_lint_checks_observations(world):
     assert lint_world(world, Limits()) == []
-    from chronicler.observations import path_of
+    from src.observations import path_of
     write_text(world / path_of("economy"), GOOD.format(d="100-01-01"))
     assert lint_world(world, Limits()) == []
     write_text(world / path_of("economy"), GOOD.format(d="101-01-01"))

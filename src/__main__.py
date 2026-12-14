@@ -1,5 +1,5 @@
 import sys
 
-from chronicler.ui.app import main
+from src.ui.app import main
 
 sys.exit(main())

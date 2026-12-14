@@ -2,15 +2,15 @@
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QListWidget, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
-from chronicler.calendar import Span
-from chronicler.config import Limits
-from chronicler.blocks import ChoiceBlock
-from chronicler.session import Rejected, UndoNotice
-from chronicler.ui import texts
-from chronicler.ui.texts import ERROR_STYLE
-from chronicler.ui.debug_view import DebugDialog
-from chronicler.ui.menu import menu_button, top_row
-from chronicler.ui.actions_view import ChoiceBlockWidget, NextActions, QuestionWidget
+from src.calendar import Span
+from src.config import Limits
+from src.blocks import ChoiceBlock
+from src.session import Rejected, UndoNotice
+from src.ui import texts
+from src.ui.texts import ERROR_STYLE
+from src.ui.debug_view import DebugDialog
+from src.ui.menu import menu_button, top_row
+from src.ui.actions_view import ChoiceBlockWidget, NextActions, QuestionWidget
 
 HOURGLASS = ("⏳", "⌛")
 PARAGRAPHS = ("note", "narrative", "text")

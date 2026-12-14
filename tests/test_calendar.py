@@ -1,5 +1,5 @@
 import pytest
-from chronicler.calendar import *
+from src.calendar import *
 
 CAL = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
 UNEVEN = Calendar([("A", 31), ("B", 30), ("C", 29)], [])
@@ -34,7 +34,7 @@ def test_limits_and_period():
     assert not p.contains(s) and p.contains(WorldDate(100, 2, 1))
 
 def test_from_world_and_season(world):
-    from chronicler.textio import load_yaml, read_text
+    from src.textio import load_yaml, read_text
     cal = Calendar.from_world(load_yaml(read_text(world / "world.yaml")))
     assert cal.year_days == 360
     assert cal.season_of(WorldDate(100, 5, 1)) == "Summer"

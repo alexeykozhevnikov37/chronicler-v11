@@ -3,7 +3,7 @@ import json
 import os
 from pathlib import Path
 
-from chronicler.textio import write_text
+from src.textio import write_text
 
 UNITS = ("SI", "US")
 TONES = ("all-round", "epic", "realistic", "intrigue", "other")

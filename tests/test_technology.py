@@ -1,6 +1,6 @@
 import pytest
-from chronicler.technology import *
-from chronicler.config import Limits
+from src.technology import *
+from src.config import Limits
 
 def test_tech():
     es = parse_tech("- {id: iron, name: Iron, status: common, known_by: [karth], since: 50-01-01, requires: [], notes: ''}\n"

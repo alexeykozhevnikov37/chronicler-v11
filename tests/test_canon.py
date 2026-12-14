@@ -1,6 +1,6 @@
-from chronicler.canon import *
-from chronicler.calendar import WorldDate
-from chronicler.config import Limits
+from src.canon import *
+from src.calendar import WorldDate
+from src.config import Limits
 
 G = """## World
 - [c-1] (about: karth) Karth holds the lowlands. (source: genesis)

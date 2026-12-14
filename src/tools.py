@@ -5,13 +5,13 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from chronicler.config import Limits
-from chronicler.observations import path_of as observations_path
-from chronicler.policy import PathError, can_read, can_write, classify, normalize_path
-from chronicler.reports import report_path
-from chronicler.entity import EntityError, dump_entity, parse_entity
-from chronicler.roles import CANON_FILE, DOMAIN_ROLES, FOLDER, TECH_FILE, TECH_READ
-from chronicler.textio import read_text, write_text
+from src.config import Limits
+from src.observations import path_of as observations_path
+from src.policy import PathError, can_read, can_write, classify, normalize_path
+from src.reports import report_path
+from src.entity import EntityError, dump_entity, parse_entity
+from src.roles import CANON_FILE, DOMAIN_ROLES, FOLDER, TECH_FILE, TECH_READ
+from src.textio import read_text, write_text
 
 
 # Almost constant files of every minimal set. A call sends them in the system prompt, behind a cache breakpoint.

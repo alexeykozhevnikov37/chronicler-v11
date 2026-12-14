@@ -3,9 +3,9 @@ import threading
 
 import pytest
 
-from chronicler import gitops
-from chronicler.config import Limits
-from chronicler.logs import close_logging, log_call, log_path, setup_logging
+from src import gitops
+from src.config import Limits
+from src.logs import close_logging, log_call, log_path, setup_logging
 
 
 @pytest.fixture
@@ -113,7 +113,7 @@ def test_gitignore_lists_logs():
 
 
 def test_call_sections_old_entry():
-    from chronicler.logs import call_sections
+    from src.logs import call_sections
     out = call_sections({"kind": "agent", "reads": [{"path": "a.md", "class": "foreign"}], "minimal": []})
     assert list(out) == ["dossier", "foreign", "voluntary reads", "failed reads"]
     assert out["dossier"] == [] and out["foreign"] == [] and out["failed reads"] == []
@@ -122,7 +122,7 @@ def test_call_sections_old_entry():
 
 
 def test_call_sections_voluntary_reads_skip_minimal():
-    from chronicler.logs import call_sections
+    from src.logs import call_sections
     e = {"minimal": ["x.md"], "reads": [{"path": "x.md", "class": "own"}, {"path": "y.md", "class": "own"}]}
     assert call_sections(e)["voluntary reads"] == ["y.md (own)"]
 
@@ -146,7 +146,7 @@ def test_log_call_writes_file_lists_on_indented_lines(log_file):
 
 
 def test_call_lines_list_written_and_merged_files():
-    from chronicler.logs import call_lines
+    from src.logs import call_lines
     texts = [t for _, t in call_lines({"kind": "agent", "name": "T1-1-factions", "role": "factions",
                                        "written": ["factions/a.md", "factions/b.md"], "merged": ["factions/c.md"]})]
     assert "  written: factions/a.md; factions/b.md" in texts
@@ -156,13 +156,13 @@ def test_call_lines_list_written_and_merged_files():
 
 def test_call_lines_show_tool_counts():
     import logging
-    from chronicler.logs import call_lines
+    from src.logs import call_lines
     lines = call_lines({"kind": "agent", "name": "T1", "role": "x", "tools": {"read_files": 3, "write_files": 1}})
     assert (logging.INFO, "  tools: read_files=3; write_files=1") in lines
 
 
 def test_call_lines_without_tools_show_no_tools_line():
-    from chronicler.logs import call_lines
+    from src.logs import call_lines
     for entry in ({"kind": "agent", "role": "x"}, {"kind": "agent", "role": "x", "tools": {}}):
         assert not any("tools" in t for _, t in call_lines(entry))
 
@@ -170,7 +170,7 @@ def test_call_lines_without_tools_show_no_tools_line():
 def test_log_request_ends_with_the_tools_of_the_turn():
     import logging
     from types import SimpleNamespace
-    from chronicler.logs import _logger, log_request
+    from src.logs import _logger, log_request
     u = SimpleNamespace(input_tokens=1, output_tokens=2, cache_read_input_tokens=0, cache_creation_input_tokens=0)
     records = []
     h = logging.Handler(); h.emit = records.append
@@ -187,7 +187,7 @@ def test_log_request_ends_with_the_tools_of_the_turn():
 
 
 def test_tool_label_names_the_paths_of_file_tools():
-    from chronicler.logs import tool_label
+    from src.logs import tool_label
     assert tool_label("write_files", {"files": [{"path": "a.md", "content": "x"}, {"path": "b.md"}]}) == "write_files[a.md;b.md]"
     assert tool_label("touch_files", {"paths": ["a.md", "a.md", "c.md"]}) == "touch_files[a.md;c.md]"
     assert tool_label("replace_in_files", {"edits": [{"path": "a.md", "old_text": "o", "new_text": "n"}]}) == "replace_in_files[a.md]"

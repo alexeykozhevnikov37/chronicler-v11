@@ -37,7 +37,7 @@ def opened():
 
 @pytest.fixture
 def window(qtbot, settings, fake_flow, opened):
-    from chronicler.ui.app import MainWindow
+    from src.ui.app import MainWindow
     from tests.ui.fake_session import FakeSession
 
     def session_factory(settings, wid, client, progress):

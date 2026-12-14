@@ -3,9 +3,9 @@ import json
 import re
 from types import SimpleNamespace
 
-from chronicler.entity import dump_entity, parse_entity
-from chronicler.roles import DOMAIN_ROLES, owner_of
-from chronicler.textio import load_yaml
+from src.entity import dump_entity, parse_entity
+from src.roles import DOMAIN_ROLES, owner_of
+from src.textio import load_yaml
 
 
 def text(s):
@@ -113,7 +113,7 @@ def report_text(**fields) -> str:
 
 def observations_entry(role: str, end: str, lines: list[str] = ()) -> dict:
     """The `{"path", "content"}` entry of a role's observations file, dated `end`, for a `write_files` batch."""
-    from chronicler.observations import path_of, render_observations
+    from src.observations import path_of, render_observations
     return {"path": path_of(role), "content": render_observations(end, list(lines) or ["Figures are steady."])}
 
 
@@ -188,7 +188,7 @@ def continuity_with(audit=None, preflight=None, writes=None):
 
 
 def quiet_all() -> dict:
-    from chronicler.roles import DOMAIN_ROLES
+    from src.roles import DOMAIN_ROLES
     return {**{r: quiet_with() for r in DOMAIN_ROLES}, "continuity": continuity_with()}
 
 
@@ -311,7 +311,7 @@ class Asker:
         self.shown = []
 
     def __call__(self, block):
-        from chronicler.blocks import ChoiceBlock
+        from src.blocks import ChoiceBlock
         self.shown.append(ChoiceBlock.from_dict(block.to_dict()))
         if self.raise_ is not None:
             raise self.raise_

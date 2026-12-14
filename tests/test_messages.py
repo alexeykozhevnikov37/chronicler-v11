@@ -1,6 +1,6 @@
 import json
 
-from chronicler.messages import ABANDONED, MessageLog, Part
+from src.messages import ABANDONED, MessageLog, Part
 
 
 def test_round_trip(tmp_path):

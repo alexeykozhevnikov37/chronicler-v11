@@ -1,7 +1,7 @@
 import pytest
 
-from chronicler.config import Limits
-from chronicler.call import CallFailed, TickFailed, call_with_retry, run_agent_call, run_continuity_call
+from src.config import Limits
+from src.call import CallFailed, TickFailed, call_with_retry, run_agent_call, run_continuity_call
 from tests.fakes import (FakeClient, continuity_with, quiet_with, response, scripted_agent, text,
                          tool, verdict_text)
 from tests.test_call import ctx  # noqa: F401
@@ -20,7 +20,7 @@ def test_audit_merges_canon_and_returns_verdict(ctx):
 
 
 def test_audit_writes_a_debug_report_for_nobody(ctx):
-    from chronicler.reports import latest_reports, load_report
+    from src.reports import latest_reports, load_report
     ctx.client = FakeClient(scripted_agent({"continuity": continuity_with()}))
     v, rec = run_continuity_call(ctx, {"mode": "audit"}, "audit", changed_domains=[],
                                  roles_in_pass=[], mandatory_ids=set())

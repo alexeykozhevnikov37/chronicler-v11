@@ -1,7 +1,7 @@
 import pytest
 
-from chronicler.index import Index
-from chronicler.verdict import validate_verdict
+from src.index import Index
+from src.verdict import validate_verdict
 
 
 def audit_ok() -> dict:

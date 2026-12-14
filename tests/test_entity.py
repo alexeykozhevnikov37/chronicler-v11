@@ -1,6 +1,6 @@
 import pytest
-from chronicler.config import Limits
-from chronicler.entity import *
+from src.config import Limits
+from src.entity import *
 
 GOOD = """---
 id: karth

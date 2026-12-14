@@ -1,7 +1,7 @@
 import pytest
 
-from chronicler.calendar import Span
-from chronicler.ui.texts import header_text, span_words, waiting_text
+from src.calendar import Span
+from src.ui.texts import header_text, span_words, waiting_text
 
 
 @pytest.mark.parametrize("span,words", [(Span(23), "23 years"), (Span(0, 6), "6 months"), (Span(1), "1 year"),
@@ -22,7 +22,7 @@ def test_waiting_and_header():
 
 
 def test_explore_waiting_text():
-    from chronicler.ui.texts import EXPLORE_WAITING
+    from src.ui.texts import EXPLORE_WAITING
     assert EXPLORE_WAITING == "The Chronicler ponders over your question..."
     assert waiting_text({"kind": "chronicler", "call": "explore_route"}, "normal", "explore") == EXPLORE_WAITING
     assert waiting_text(None, "normal", "explore") == EXPLORE_WAITING

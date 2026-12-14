@@ -1,7 +1,7 @@
 """A stand-in for GenesisFlow that plays scripted steps; records every call."""
 import threading
 
-from chronicler.genesis import Sheet
+from src.genesis import Sheet
 
 SHEET = {
     "name": "Valdoria", "magic": "low", "magic_notes": "Rare wells of light.",

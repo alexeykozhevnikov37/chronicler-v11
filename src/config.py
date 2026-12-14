@@ -4,9 +4,9 @@ import tomllib
 from dataclasses import dataclass, field, fields
 from pathlib import Path
 
-from chronicler.prefs import load_tone, load_units, prefs_path
-from chronicler.prompts import CHRONICLER_KINDS
-from chronicler.roles import DOMAIN_ROLES, ROLES
+from src.prefs import load_tone, load_units, prefs_path
+from src.prompts import CHRONICLER_KINDS
+from src.roles import DOMAIN_ROLES, ROLES
 
 # How long the prompt cache keeps the system prompt and the world files of a call (§8.4). The default of five
 # minutes is shorter than a tick, so the next call of a role would find nothing.

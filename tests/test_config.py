@@ -4,7 +4,7 @@ import pytest
 
 
 def test_limits_defaults():
-    from chronicler.config import Limits
+    from src.config import Limits
     l = Limits()
     assert (l.dossier_own, l.max_turns) == (25, 50)
     assert (l.dossier_candidates, l.dossier_reserved_oldest, l.canon_line_chars, l.log_bytes) == (40, 4, 700, 5_000_000)
@@ -13,7 +13,7 @@ def test_limits_defaults():
 
 
 def test_plan_9_limits():
-    from chronicler.config import Limits
+    from src.config import Limits
     l = Limits()
     assert (l.canon_line_chars, l.observations_max, l.observation_chars, l.explore_observation_rows) == (700, 40, 200, 1)
     assert (l.report_words, l.headline_chars, l.genesis_entities) == (1000, 140, 40)
@@ -23,7 +23,7 @@ def test_plan_9_limits():
 
 def test_settings_defaults_and_file(tmp_path, monkeypatch):
     from pathlib import Path
-    from chronicler.config import load_settings, world_config
+    from src.config import load_settings, world_config
     monkeypatch.setenv("CHRONICLER_CONFIG", str(tmp_path / "none.toml"))
     s = load_settings()
     assert s.worlds_home == Path.home() / "Chronicler" / "worlds" and s.remote == "origin"
@@ -39,7 +39,7 @@ def test_settings_defaults_and_file(tmp_path, monkeypatch):
 
 
 def test_settings_env_path_models_and_prompts(tmp_path, monkeypatch):
-    from chronicler.config import PROMPTS_DIR, load_settings
+    from src.config import PROMPTS_DIR, load_settings
     p = tmp_path / "e.toml"
     p.write_text('[app]\nbranch="main"\nprompts_dir="p"\n[models]\neconomy="claude-sonnet-5-5"\n'
                  '[effort]\neconomy="low"\n', encoding="utf-8")
@@ -54,7 +54,7 @@ def test_settings_env_path_models_and_prompts(tmp_path, monkeypatch):
 
 
 def test_plan4_limits():
-    from chronicler.config import Limits
+    from src.config import Limits
     l = Limits()
     assert (l.genesis_questions, l.genesis_corrections, l.choice_options, l.option_chars,
             l.brief_sentences, l.explore_questions, l.confirm_preflights, l.ongoing_shown,
@@ -62,7 +62,7 @@ def test_plan4_limits():
 
 
 def test_roles_tables():
-    from chronicler import roles
+    from src import roles
     assert roles.ROLES[0] == "environment" and roles.ROLES[-1] == "continuity"
     assert roles.FOLDER["conflict"] == "conflicts" and roles.TECH_FILE["environment"] is None
     assert roles.TECH_READ["arcana"] == ("general", "arcana")
@@ -71,7 +71,7 @@ def test_roles_tables():
 
 
 def test_textio_yaml_keeps_dates_as_strings():
-    from chronicler.textio import dump_yaml, load_yaml
+    from src.textio import dump_yaml, load_yaml
     assert load_yaml("d: 1000-01-01\n") == {"d": "1000-01-01"}
     assert load_yaml(dump_yaml({"b": 1, "a": "é"})) == {"b": 1, "a": "é"}
 
@@ -81,26 +81,26 @@ def test_world_fixture(world):
 
 
 def test_new_limits():
-    from chronicler.config import Limits
+    from src.config import Limits
     l = Limits()
     assert (l.max_tokens, l.calls_per_tick, l.report_corrections, l.lint_revisions) == (16000, 16, 3, 3)
 
 
 def test_default_models(tmp_path):
-    from chronicler.config import AppConfig
+    from src.config import AppConfig
     m = AppConfig(repo=tmp_path, agent=tmp_path, world="t").models
     assert m["economy"] == m["conflict"] == "claude-haiku-5-5"
     assert m["continuity"] == m["chronicler"] == "claude-sonnet-5-5"
 
 
 def test_plan3_limits():
-    from chronicler.config import Limits
+    from src.config import Limits
     l = Limits()
     assert (l.followups_per_tick, l.audit_revisions, l.inquiries_per_step, l.call_retries) == (3, 3, 2, 1)
 
 
 def test_easy_chronicler_calls_default_to_haiku():
-    from chronicler.config import DEFAULT_MODELS, chronicler_model_key
+    from src.config import DEFAULT_MODELS, chronicler_model_key
     for kind in ("intake", "span", "explore_answer", "genesis-turn", "genesis-world", "genesis-fix",
                  "genesis-environment", "genesis-arcana", "genesis-population", "genesis-economy",
                  "genesis-culture", "genesis-factions", "genesis-conflict"):
@@ -110,7 +110,7 @@ def test_easy_chronicler_calls_default_to_haiku():
 
 
 def test_chronicler_model_can_be_set_per_kind(tmp_path):
-    from chronicler.config import load_settings
+    from src.config import load_settings
     f = tmp_path / "c.toml"
     f.write_text('[models]\nchronicler_chronicle = "m-x"\nchronicler_intake = "m-y"\n', encoding="utf-8")
     m = load_settings(f).models
@@ -119,8 +119,8 @@ def test_chronicler_model_can_be_set_per_kind(tmp_path):
 
 
 def test_a_genesis_kind_can_have_its_own_model(tmp_path):
-    from chronicler.config import chronicler_model_key, load_settings
-    from chronicler.prompts import genesis_kind
+    from src.config import chronicler_model_key, load_settings
+    from src.prompts import genesis_kind
     f = tmp_path / "c.toml"
     f.write_text('[models]\nchronicler_genesis-world = "some-model"\n', encoding="utf-8")
     m = load_settings(f).models
@@ -130,7 +130,7 @@ def test_a_genesis_kind_can_have_its_own_model(tmp_path):
 
 def test_unknown_chronicler_kind_in_models_is_rejected(tmp_path):
     import pytest
-    from chronicler.config import load_settings
+    from src.config import load_settings
     f = tmp_path / "c.toml"
     f.write_text('[models]\nchronicler_nope = "m"\n', encoding="utf-8")
     with pytest.raises(ValueError, match="unknown role"):
@@ -138,15 +138,15 @@ def test_unknown_chronicler_kind_in_models_is_rejected(tmp_path):
 
 
 def test_logs_dir_default_is_the_project_logs_folder(tmp_path, monkeypatch):
-    import chronicler
-    from chronicler.config import load_settings
+    import src
+    from src.config import load_settings
     monkeypatch.delenv("CHRONICLER_LOG_DIR", raising=False)
     s = load_settings(tmp_path / "none.toml")
-    assert s.logs_dir == Path(chronicler.__file__).resolve().parent.parent / "logs"
+    assert s.logs_dir == Path(src.__file__).resolve().parent.parent / "logs"
 
 
 def test_logs_dir_from_toml_and_env(tmp_path, monkeypatch):
-    from chronicler.config import load_settings
+    from src.config import load_settings
     monkeypatch.delenv("CHRONICLER_LOG_DIR", raising=False)
     p = tmp_path / "c.toml"
     p.write_text('[app]\nlogs_dir = "L"\n', encoding="utf-8")
@@ -156,7 +156,7 @@ def test_logs_dir_from_toml_and_env(tmp_path, monkeypatch):
 
 
 def test_settings_read_units_from_prefs(tmp_path, monkeypatch):
-    from chronicler.config import load_settings
+    from src.config import load_settings
     prefs = tmp_path / "prefs.json"
     prefs.write_text('{"units": "US"}', encoding="utf-8")
     monkeypatch.setenv("CHRONICLER_PREFS", str(prefs))
@@ -166,7 +166,7 @@ def test_settings_read_units_from_prefs(tmp_path, monkeypatch):
 
 
 def test_settings_read_tone_from_prefs(tmp_path, monkeypatch):
-    from chronicler.config import TONE_DIR, load_settings, world_config
+    from src.config import TONE_DIR, load_settings, world_config
     prefs = tmp_path / "prefs.json"
     prefs.write_text('{"tone": "other", "tone_note": "Dry and grim"}', encoding="utf-8")
     monkeypatch.setenv("CHRONICLER_PREFS", str(prefs))
@@ -179,7 +179,7 @@ def test_settings_read_tone_from_prefs(tmp_path, monkeypatch):
 
 
 def test_tone_dir_comes_from_the_app_table(tmp_path, monkeypatch):
-    from chronicler.config import load_settings
+    from src.config import load_settings
     monkeypatch.setenv("CHRONICLER_PREFS", str(tmp_path / "missing.json"))
     p = tmp_path / "c.toml"
     p.write_text('[app]\ntone_dir = "T"\n', encoding="utf-8")
@@ -187,9 +187,9 @@ def test_tone_dir_comes_from_the_app_table(tmp_path, monkeypatch):
 
 
 def test_every_agent_defaults_to_low_effort(tmp_path, monkeypatch):
-    from chronicler.config import DEFAULT_EFFORT, chronicler_model_key, load_settings
-    from chronicler.prompts import CHRONICLER_KINDS
-    from chronicler.roles import ROLES
+    from src.config import DEFAULT_EFFORT, chronicler_model_key, load_settings
+    from src.prompts import CHRONICLER_KINDS
+    from src.roles import ROLES
     monkeypatch.setenv("CHRONICLER_CONFIG", str(tmp_path / "none.toml"))
     s = load_settings()
     assert s.effort == DEFAULT_EFFORT

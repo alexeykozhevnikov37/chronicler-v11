@@ -1,9 +1,9 @@
 import pytest
 
-from chronicler.chron import KINDS, ask, context, prompt_path
-from chronicler.config import PROMPTS_DIR
-from chronicler.runner import CallFailed
-from chronicler.state import load_state, save_state
+from src.chron import KINDS, ask, context, prompt_path
+from src.config import PROMPTS_DIR
+from src.runner import CallFailed
+from src.state import load_state, save_state
 from tests.fakes import FakeClient, chron_json, payload_of, scripted_agent
 
 SCHEMA = {"type": "object", "properties": {"x": {"type": "integer"}}, "required": ["x"],
@@ -26,7 +26,7 @@ def test_ask_validates_corrects_and_logs(app):
 
 
 def test_ask_passes_max_tokens(app):
-    from chronicler.config import Limits
+    from src.config import Limits
 
     app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({"x": 1}), chron_json({"x": 1})]}))
     ask(app.env, "span", {}, SCHEMA, max_tokens=32000)
@@ -43,7 +43,7 @@ def test_ask_with_a_role_shows_that_agent_as_working(app):
 
 
 def test_stopped_passes_through_and_is_logged(app):
-    from chronicler.runner import Stopped
+    from src.runner import Stopped
 
     app.client = FakeClient(scripted_agent({"chronicler:span": lambda kw: [chron_json({"x": 1})]}))
     app.stop.set()
@@ -96,7 +96,7 @@ def test_prompts_exist():
 def test_roll_tool_validates_and_stays_in_range():
     import random
 
-    from chronicler.tools import RollTool, ToolError
+    from src.tools import RollTool, ToolError
 
     r = RollTool(random.Random(1))
     assert all(2 <= int(r.roll_rnd(2, 6)) <= 6 for _ in range(50)) and r.roll_rnd(4, 4) == "4"
@@ -108,7 +108,7 @@ def test_roll_tool_validates_and_stays_in_range():
 def test_roll_tool_loop(app):
     import random
 
-    from chronicler.tools import RollTool
+    from src.tools import RollTool
     from tests.fakes import response, text, tool
 
     def script(kw):

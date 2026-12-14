@@ -6,8 +6,8 @@ from datetime import datetime, timedelta
 
 import pytest
 
-from chronicler.gitops import GuardResult, GitError, Repo
-from chronicler.textio import write_text
+from src.gitops import GuardResult, GitError, Repo
+from src.textio import write_text
 from tests.repo_builders import Tamper, build_genesis_repo
 
 

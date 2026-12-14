@@ -2,12 +2,12 @@ from dataclasses import replace
 
 import pytest
 
-from chronicler.calendar import Calendar, Span, parse_date
-from chronicler.decree import Decree, decree_cap_lines, mandatory_item, validate_decree
-from chronicler.state import load_state
-from chronicler.step import StepError, run_intervention
-from chronicler.textio import read_text
-from chronicler.tick import _world_yaml
+from src.calendar import Calendar, Span, parse_date
+from src.decree import Decree, decree_cap_lines, mandatory_item, validate_decree
+from src.state import load_state
+from src.step import StepError, run_intervention
+from src.textio import read_text
+from src.tick import _world_yaml
 from tests.fakes import (FakeClient, brief_of, first_brief, is_first_turn, quiet_all, response, role_of,
                          scripted_agent)
 
@@ -46,7 +46,7 @@ def test_invalid_decree_refused_before_any_call(app):
 
 
 def test_failed_tick_abandons_decree_and_note(app):
-    from chronicler.notes import NoteChange
+    from src.notes import NoteChange
     head = app.repo.head()
     app.client = FakeClient(scripted_agent({**quiet_all(), "factions": lambda f, kw: [response(stop="refusal")]}))
     with pytest.raises(StepError, match="Factions failed"):

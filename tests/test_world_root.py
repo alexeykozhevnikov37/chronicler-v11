@@ -4,9 +4,9 @@ from pathlib import Path
 
 import pytest
 
-from chronicler.config import Settings, world_config
-from chronicler.textio import write_text
-from chronicler.worlds import list_worlds
+from src.config import Settings, world_config
+from src.textio import write_text
+from src.worlds import list_worlds
 
 
 @pytest.fixture

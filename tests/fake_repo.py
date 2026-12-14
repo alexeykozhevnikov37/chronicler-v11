@@ -13,8 +13,8 @@ from dataclasses import dataclass, field, replace
 from datetime import datetime
 from pathlib import Path
 
-from chronicler.gitops import IDENTITY_EMAIL, GitError, GuardResult, Repo, RewindResult
-from chronicler.textio import write_text
+from src.gitops import IDENTITY_EMAIL, GitError, GuardResult, Repo, RewindResult
+from src.textio import write_text
 
 
 @dataclass(frozen=True)

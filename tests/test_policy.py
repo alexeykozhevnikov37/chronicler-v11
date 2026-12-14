@@ -1,5 +1,5 @@
 import pytest
-from chronicler.policy import *
+from src.policy import *
 
 def test_normalize():
     assert normalize_path("factions\\karth.md") == "factions/karth.md"
@@ -36,7 +36,7 @@ def test_normalize_extra_rejections():
 
 
 def test_population_and_conflict_have_no_canon_file():
-    from chronicler.roles import ROLES
+    from src.roles import ROLES
     for r in ROLES:
         assert classify(r, "canon/population.md") is None and classify(r, "canon/conflicts.md") is None
     assert not can_write("continuity", "canon/population.md")

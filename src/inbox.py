@@ -4,9 +4,9 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from chronicler.config import Limits
-from chronicler.roles import DOMAIN_ROLES, ROLES
-from chronicler.textio import dump_yaml, load_yaml, read_text, write_text
+from src.config import Limits
+from src.roles import DOMAIN_ROLES, ROLES
+from src.textio import dump_yaml, load_yaml, read_text, write_text
 
 KINDS = ("effect", "due", "unlink", "violation")
 RESULTS = ("done", "rejected")

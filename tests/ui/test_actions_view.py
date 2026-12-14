@@ -1,10 +1,10 @@
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QMessageBox
 
-from chronicler.blocks import Choice, ChoiceBlock
-from chronicler.calendar import Span
-from chronicler.session import Rejected, Status
-from chronicler.ui.actions_view import ChoiceBlockWidget, QuestionWidget, SpanInput
+from src.blocks import Choice, ChoiceBlock
+from src.calendar import Span
+from src.session import Rejected, Status
+from src.ui.actions_view import ChoiceBlockWidget, QuestionWidget, SpanInput
 
 
 def test_span_input_reveal_and_defaults(qtbot):
@@ -139,7 +139,7 @@ def test_pending_question_stays_visible_after_rerender(qtbot, world_view, window
 
 
 def test_paused_block_answers_inquiry(qtbot, world_view, fake_session):
-    from chronicler.messages import Part
+    from src.messages import Part
     m = fake_session.messages.items[-1]
     m.state = "paused"
     m.parts.append(Part("block", None, block=ChoiceBlock("inquiry", "Who?", ["A.", "B.", "C."]).to_dict()))
@@ -152,7 +152,7 @@ def test_paused_block_answers_inquiry(qtbot, world_view, fake_session):
 
 
 def test_paused_block_disappears_while_the_answer_is_processed(qtbot, world_view, fake_session):
-    from chronicler.messages import Part
+    from src.messages import Part
     m = fake_session.messages.items[-1]
     m.state = "paused"
     m.parts.append(Part("block", None, block=ChoiceBlock("inquiry", "Who?", ["A.", "B.", "C."], "Old error.").to_dict()))

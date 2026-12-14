@@ -2,12 +2,12 @@ from dataclasses import replace
 
 import pytest
 
-from chronicler.calendar import Span
-from chronicler.decree import Answer
-from chronicler.record import read_recent
-from chronicler.runner import CallFailed, Stopped
-from chronicler.state import load_state
-from chronicler.step import Refused, StepError, answer_inquiry, run_step
+from src.calendar import Span
+from src.decree import Answer
+from src.record import read_recent
+from src.runner import CallFailed, Stopped
+from src.state import load_state
+from src.step import Refused, StepError, answer_inquiry, run_step
 from tests.fakes import (QUESTION, FakeClient, brief_of, continuity_with, first_brief, is_first_turn,
                          quiet_all, quiet_with, raise_once, response, role_of, scripted_agent,
                          text, verdict_text)

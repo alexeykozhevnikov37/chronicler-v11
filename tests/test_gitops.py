@@ -2,8 +2,8 @@ import subprocess
 
 import pytest
 
-from chronicler.gitops import *
-from chronicler.textio import write_text
+from src.gitops import *
+from src.textio import write_text
 
 
 def _git_out(repo, *a):
@@ -45,7 +45,7 @@ def test_agent_folder_must_be_own_worktree(repo, tmp_path):
 def _recorded_git(monkeypatch, platform):
     import subprocess
     import sys
-    from chronicler import gitops
+    from src import gitops
     seen = {}
 
     def fake_run(cmd, **kwargs):

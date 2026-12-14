@@ -5,11 +5,11 @@ import shutil
 
 import pytest
 
-from chronicler.blocks import Choice
-from chronicler.calendar import Span
-from chronicler.messages import ABANDONED
-from chronicler.runner import Stopped
-from chronicler.session import Rejected, SessionError, WorldSession, status_line
+from src.blocks import Choice
+from src.calendar import Span
+from src.messages import ABANDONED
+from src.runner import Stopped
+from src.session import Rejected, SessionError, WorldSession, status_line
 from tests.repo_builders import build_genesis_repo
 from tests.test_explore import routes
 from tests.fakes import (response, DECREE, Asker, FakeClient, chron_defaults, chron_json, intakes, kind_of, narrating,
@@ -236,7 +236,7 @@ def test_answer_after_explore_while_paused(session):
 
 
 def test_genesis_message_carries_the_debug_entries(tmp_path, world, settings, repo_cls):
-    from chronicler.worlds import GENESIS_DEBUG
+    from src.worlds import GENESIS_DEBUG
     main = settings.worlds_home / "testia"
     r = repo_cls.init(main, settings.worlds_home / ".agents" / "testia")
     shutil.copytree(world, main, dirs_exist_ok=True)

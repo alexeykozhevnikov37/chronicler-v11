@@ -1,6 +1,6 @@
 import pytest
-from chronicler.inbox import *
-from chronicler.config import Limits
+from src.inbox import *
+from src.config import Limits
 
 def add(ib, tick, frm, to):
     return ib.add(tick, frm, to, "effect", ["karth"], "101-01-01", "T1-4-conflict", "do it")

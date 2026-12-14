@@ -1,7 +1,7 @@
 import pytest
 
-from chronicler.notes import *
-from chronicler.config import Limits
+from src.notes import *
+from src.config import Limits
 
 def test_notes():
     assert parse_notes("") == ([], [])

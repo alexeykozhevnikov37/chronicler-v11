@@ -1,9 +1,9 @@
 import pytest
 
-from chronicler.explore import COULD_NOT_ANSWER, run_explore
-from chronicler.runner import Stopped
-from chronicler.state import load_state, save_state
-from chronicler.textio import read_text
+from src.explore import COULD_NOT_ANSWER, run_explore
+from src.runner import Stopped
+from src.state import load_state, save_state
+from src.textio import read_text
 from tests.fakes import (FakeClient, brief_of, is_first_turn, chron_defaults, chron_json, continuity_with, first_brief, kind_of,
                          payload_of, quiet_all, quiet_with, report_text, response, role_of, scripted_agent, text as text_block, tool)
 
@@ -50,7 +50,7 @@ BAD_ROUTES = {
 
 @pytest.mark.parametrize("name", list(BAD_ROUTES))
 def test_route_check(app, name):
-    from chronicler.explore import route
+    from src.explore import route
     if name == "arcana without magic":
         w = app.main_world / "world.yaml"
         w.write_text(read_text(w).replace("magic: low", "magic: none"), encoding="utf-8", newline="\n")
@@ -256,8 +256,8 @@ def test_explore_answer_gets_the_tone_guideline(app):
 
 
 def test_tick_state_round_trips_mode_and_question(app):
-    from chronicler.calendar import Calendar
-    from chronicler.tick import TickState, _world_yaml, zero_pass_state
+    from src.calendar import Calendar
+    from src.tick import TickState, _world_yaml, zero_pass_state
     ts = zero_pass_state(app, Calendar.from_world(_world_yaml(app.main_world)), 2, [], ["population"])
     ts.mode, ts.question, ts.read_only, ts.answers = "explore", "Why?", True, [{"role": "population", "answer": "x"}]
     back = TickState.from_dict(ts.to_dict())

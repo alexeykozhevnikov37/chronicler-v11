@@ -3,8 +3,8 @@ import importlib
 
 from jsonschema import Draft202012Validator
 
-from chronicler import actions, blocks
-from chronicler.schemas import UNSUPPORTED, api_schema
+from src import actions, blocks
+from src.schemas import UNSUPPORTED, api_schema
 
 MODULES = ("actions", "blocks", "explore", "narrate", "report", "verdict", "genesis", "world")
 
@@ -47,7 +47,7 @@ def _walk(node, found):
 def test_every_schema_in_the_code_is_clean():
     names = []
     for mod in MODULES:
-        module = importlib.import_module(f"chronicler.{mod}")
+        module = importlib.import_module(f"src.{mod}")
         for name, value in vars(module).items():
             if name.endswith("_SCHEMA") and isinstance(value, dict):
                 names.append(name)

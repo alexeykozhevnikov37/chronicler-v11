@@ -1,7 +1,7 @@
 import pytest
-from chronicler.index import *
-from chronicler.entity import load_entity, dump_entity
-from chronicler.textio import write_text
+from src.index import *
+from src.entity import load_entity, dump_entity
+from src.textio import write_text
 
 def end(world, path):
     e = load_entity(world / path, path); e.status = "ended"; e.fate = "Fell."; e.ongoing = []

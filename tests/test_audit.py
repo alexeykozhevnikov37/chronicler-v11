@@ -1,11 +1,11 @@
-from chronicler.calendar import Span
-from chronicler.entity import dump_entity, load_entity
-from chronicler.index import archive_sweep, build_index, write_index
-from chronicler.inbox import load_inbox
-from chronicler.roles import DOMAIN_ROLES
-from chronicler.textio import write_text
-from chronicler.step import run_step
-from chronicler.tick import TickState
+from src.calendar import Span
+from src.entity import dump_entity, load_entity
+from src.index import archive_sweep, build_index, write_index
+from src.inbox import load_inbox
+from src.roles import DOMAIN_ROLES
+from src.textio import write_text
+from src.step import run_step
+from src.tick import TickState
 from tests.fakes import (FakeClient, brief_of, continuity_with, quiet_all, quiet_with,
                          revision_refuses, role_of, scripted_agent)
 from tests.test_tick import _publish
@@ -89,7 +89,7 @@ def test_moves_archived_and_chronicler_calls(app):
 
 
 def test_tickstate_moves_round_trip_and_default():
-    from chronicler.calendar import Period, WorldDate
+    from src.calendar import Period, WorldDate
     ts = TickState(1, "T1", Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1)), False, [], [], [], 0,
                    [], None, [], [], None, [], moves={"archived": ["a"], "revived": ["b"], "restored": []})
     d = ts.to_dict()

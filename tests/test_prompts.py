@@ -6,11 +6,11 @@ from pathlib import Path
 import jsonschema
 import pytest
 
-from chronicler.chron import KINDS
-from chronicler.config import Limits
-from chronicler.report import REPORT_SCHEMA
-from chronicler.roles import DOMAIN_ROLES, FOLDER
-from chronicler.verdict import VERDICT_SCHEMA
+from src.chron import KINDS
+from src.config import Limits
+from src.report import REPORT_SCHEMA
+from src.roles import DOMAIN_ROLES, FOLDER
+from src.verdict import VERDICT_SCHEMA
 
 PROMPTS = Path(__file__).resolve().parent.parent / "prompts"
 MODE_PROMPTS = ["Domain-explore-prompt.md", "Continuity-preflight-prompt.md"]
@@ -282,15 +282,15 @@ def test_continuity_prompt_names_no_other_call_kind():
 
 
 def test_every_required_prompt_file_exists_in_the_repository():
-    from chronicler.config import PROMPTS_DIR
-    from chronicler.prompts import required_prompt_names, verify_prompts
+    from src.config import PROMPTS_DIR
+    from src.prompts import required_prompt_names, verify_prompts
     verify_prompts(PROMPTS_DIR)
     assert set(required_prompt_names()) == set(ALL_FILES)
 
 
 def test_missing_prompt_fails_fast_and_names_the_file(tmp_path):
-    from chronicler.config import PROMPTS_DIR
-    from chronicler.prompts import verify_prompts
+    from src.config import PROMPTS_DIR
+    from src.prompts import verify_prompts
     for f in PROMPTS_DIR.glob("*.md"):
         if f.name != "Continuity-audit-prompt.md":
             (tmp_path / f.name).write_text("x\n", encoding="utf-8")
@@ -299,13 +299,13 @@ def test_missing_prompt_fails_fast_and_names_the_file(tmp_path):
 
 
 def test_loading_a_missing_prompt_raises(tmp_path):
-    from chronicler.call import load_system_prompt
+    from src.call import load_system_prompt
     with pytest.raises(FileNotFoundError, match="Continuity-audit-prompt.md"):
         load_system_prompt(tmp_path, "continuity", "audit")
 
 
 def test_continuity_audit_call_uses_the_audit_prompt():
-    from chronicler.prompts import role_prompt_name
+    from src.prompts import role_prompt_name
     assert role_prompt_name("continuity", "audit") == "Continuity-audit-prompt.md"
     assert role_prompt_name("continuity", "preflight") == "Continuity-preflight-prompt.md"
     assert role_prompt_name("economy", "explore") == "Domain-explore-prompt.md"
@@ -313,7 +313,7 @@ def test_continuity_audit_call_uses_the_audit_prompt():
 
 
 def test_compose_system_starts_with_the_units_text(tmp_path):
-    from chronicler.prompts import compose_system
+    from src.prompts import compose_system
     (tmp_path / "Units-SI.md").write_text("UNITS=SI\n", encoding="utf-8")
     (tmp_path / "Units-US.md").write_text("UNITS=US\n", encoding="utf-8")
     (tmp_path / "X-prompt.md").write_text("BODY\n", encoding="utf-8")
@@ -322,7 +322,7 @@ def test_compose_system_starts_with_the_units_text(tmp_path):
 
 
 def test_the_real_units_files_exist_and_differ():
-    from chronicler.prompts import required_prompt_names
+    from src.prompts import required_prompt_names
     si, us = read("Units-SI.md"), read("Units-US.md")
     assert si != us and si.endswith("\n") and us.endswith("\n")
     assert "Celsius" in si and "Fahrenheit" in us
@@ -331,8 +331,8 @@ def test_the_real_units_files_exist_and_differ():
 
 def test_only_agent_prompts_mention_read_necessary_files():
     """The app inserts the call for a sub-agent, and the tool is offered to it; the Chronicler model has no such tool."""
-    from chronicler.prompts import role_prompt_name
-    from chronicler.roles import ROLES
+    from src.prompts import role_prompt_name
+    from src.roles import ROLES
     agent_prompts = {role_prompt_name(r) for r in ROLES} | set(MODE_PROMPTS)
     for path in sorted(PROMPTS.glob("*.md")):
         mentions = "read_necessary_files" in path.read_text(encoding="utf-8")
@@ -340,7 +340,7 @@ def test_only_agent_prompts_mention_read_necessary_files():
 
 
 def test_tone_guideline_reads_the_file_and_is_empty_otherwise(tmp_path):
-    from chronicler.prompts import tone_guideline
+    from src.prompts import tone_guideline
     (tmp_path / "Tone-epic.md").write_text("Sing it.\n", encoding="utf-8")
     (tmp_path / "Tone-realistic.md").write_text("  \n", encoding="utf-8")
     assert tone_guideline(tmp_path, "epic") == "Sing it.\n"
@@ -351,14 +351,14 @@ def test_tone_guideline_reads_the_file_and_is_empty_otherwise(tmp_path):
 
 
 def test_the_note_of_the_other_tone_is_its_guideline(tmp_path):
-    from chronicler.prompts import tone_guideline
+    from src.prompts import tone_guideline
     assert tone_guideline(tmp_path, "other", "  Dry and grim \n") == "Dry and grim"
     assert tone_guideline(tmp_path, "other", "") == "" and tone_guideline(tmp_path, "other") == ""
 
 
 def test_the_four_tone_files_are_required_and_exist():
-    from chronicler.config import TONE_DIR
-    from chronicler.prompts import required_prompt_names, required_tone_names, verify_tones
+    from src.config import TONE_DIR
+    from src.prompts import required_prompt_names, required_tone_names, verify_tones
     names = required_tone_names()
     for tone in ("all-round", "epic", "realistic", "intrigue"):
         assert f"Tone-{tone}.md" in names
@@ -370,7 +370,7 @@ def test_the_four_tone_files_are_required_and_exist():
 
 
 def test_missing_tone_file_fails_fast_and_names_the_file(tmp_path):
-    from chronicler.prompts import verify_tones
+    from src.prompts import verify_tones
     for n in ("all-round", "epic", "realistic"):
         (tmp_path / f"Tone-{n}.md").write_text("x\n", encoding="utf-8")
     with pytest.raises(FileNotFoundError, match="Tone-intrigue.md"):

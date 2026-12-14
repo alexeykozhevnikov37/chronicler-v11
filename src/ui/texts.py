@@ -1,6 +1,6 @@
 """The texts the desktop app shows (v10 §17.3)."""
-from chronicler.actions import span_words
-from chronicler.calendar import Span
+from src.actions import span_words
+from src.calendar import Span
 
 __all__ = ["ERROR_STYLE", "EXPLORE_WAITING", "WAITING", "span_words", "waiting_text", "header_text"]
 

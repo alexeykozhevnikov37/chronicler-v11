@@ -1,6 +1,6 @@
 import threading
 
-from chronicler.session import Status
+from src.session import Status
 
 
 def test_panel_header_and_selection(qtbot, world_view, fake_session):
@@ -52,7 +52,7 @@ def test_older_message_has_no_actions(qtbot, world_view, fake_session):
 
 
 def test_paused_block_stays_answerable_after_explore(qtbot, world_view, fake_session):
-    from chronicler.messages import Part
+    from src.messages import Part
     older = fake_session.messages.items[-1]
     older.state = "paused"
     older.parts.append(Part("block", 3, block={"kind": "inquiry", "brief": "Who rules?", "options": ["A", "B", "C"]}))
@@ -72,7 +72,7 @@ def _rect_in(view, w):
 
 
 def _long_message(fake_session, world_view):
-    from chronicler.messages import Part
+    from src.messages import Part
     fake_session.messages.items[-1].parts.extend(Part("narrative", 3, f"Paragraph {i}.") for i in range(500))
     world_view.refresh()
 
@@ -113,7 +113,7 @@ def test_debug_button_hidden_without_a_response(qtbot, world_view, fake_session)
 
 
 def test_pending_block_is_scrolled_into_view(qtbot, window, world_view, fake_session):
-    from chronicler.blocks import ChoiceBlock
+    from src.blocks import ChoiceBlock
     window.resize(700, 600)
     _long_message(fake_session, world_view)
     world_view._on_asked(ChoiceBlock("inquiry", "Who rules?", ["A", "B", "C"]))

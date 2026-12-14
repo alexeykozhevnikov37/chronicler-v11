@@ -4,7 +4,7 @@ import logging
 from PySide6.QtGui import QFontDatabase
 from PySide6.QtWidgets import QDialog, QPlainTextEdit, QVBoxLayout
 
-from chronicler.logs import call_lines
+from src.logs import call_lines
 
 DEBUG_WIDTH = 1300
 DEBUG_HEIGHT = 800

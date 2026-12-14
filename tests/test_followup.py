@@ -1,9 +1,9 @@
-from chronicler.calendar import Period, Span, WorldDate
-from chronicler.inbox import load_inbox
-from chronicler.narrate import wire
-from chronicler.textio import dump_yaml, load_yaml
-from chronicler.step import run_step
-from chronicler.tick import TickState
+from src.calendar import Period, Span, WorldDate
+from src.inbox import load_inbox
+from src.narrate import wire
+from src.textio import dump_yaml, load_yaml
+from src.step import run_step
+from src.tick import TickState
 from tests.fakes import (FakeClient, brief_of, chron_defaults, chron_json, is_first_turn, kind_of,
                          payload_of, quiet_all, quiet_with, role_of, scripted_agent)
 
@@ -143,9 +143,9 @@ def test_tick_state_round_trip():
 
 
 def test_ran_has_each_role_once_after_followup(app):  # noqa: F811
-    from chronicler.calendar import Calendar, parse_date
-    from chronicler.tick import make_ctx, run_agents, run_followups, start_tick
-    from chronicler.textio import read_text
+    from src.calendar import Calendar, parse_date
+    from src.tick import make_ctx, run_agents, run_followups, start_tick
+    from src.textio import read_text
     wire(app)
     app.client = FakeClient(scripted_agent({**chron_defaults(), **quiet_all(), "conflict": quiet_with(
         inbox_out=[{"to": "factions", "kind": "effect", "about": [], "when": "105-01-01",
@@ -161,9 +161,9 @@ def test_ran_has_each_role_once_after_followup(app):  # noqa: F811
 
 
 def test_requests_already_offered_in_the_tick_are_not_offered_again(app):  # noqa: F811
-    from chronicler.calendar import Calendar, parse_date
-    from chronicler.tick import cut_before, make_ctx, run_agents, run_followups, start_tick
-    from chronicler.textio import read_text
+    from src.calendar import Calendar, parse_date
+    from src.tick import cut_before, make_ctx, run_agents, run_followups, start_tick
+    from src.textio import read_text
     wire(app)
     app.client = FakeClient(scripted_agent({**chron_defaults(), **quiet_all(), "conflict": quiet_with(
         inbox_out=[to("factions", "Raise the walls.")]),
@@ -183,9 +183,9 @@ def test_requests_already_offered_in_the_tick_are_not_offered_again(app):  # noq
 
 
 def test_late_trip_asks_the_choice_again_for_every_pending_request(app):  # noqa: F811
-    from chronicler.calendar import Calendar, parse_date
-    from chronicler.tick import cut_before, make_ctx, run_agents, run_followups, start_tick
-    from chronicler.textio import read_text
+    from src.calendar import Calendar, parse_date
+    from src.tick import cut_before, make_ctx, run_agents, run_followups, start_tick
+    from src.textio import read_text
     wire(app)
     app.client = FakeClient(scripted_agent({**chron_defaults(), **quiet_all(), "factions": quiet_with(
         inbox_out=[to("population", "Raise the walls.")]),

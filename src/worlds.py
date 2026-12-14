@@ -8,9 +8,9 @@ import stat
 from dataclasses import dataclass
 from pathlib import Path
 
-from chronicler.config import Settings
-from chronicler.gitops import GitError, Repo
-from chronicler.textio import load_yaml
+from src.config import Settings
+from src.gitops import GitError, Repo
+from src.textio import load_yaml
 
 GENESIS_MARKER = "genesis-in-progress"
 AGENTS_DIR = ".agents"

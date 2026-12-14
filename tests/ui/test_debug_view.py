@@ -1,4 +1,4 @@
-from chronicler.ui.debug_view import debug_lines
+from src.ui.debug_view import debug_lines
 
 
 def test_debug_lines_match_the_world_log():

@@ -1,6 +1,6 @@
 import pytest
 
-from chronicler.prefs import (TONES, UNITS, clean_tone_note, load_tone, load_units, prefs_path, save_tone,
+from src.prefs import (TONES, UNITS, clean_tone_note, load_tone, load_units, prefs_path, save_tone,
                               save_units)
 
 

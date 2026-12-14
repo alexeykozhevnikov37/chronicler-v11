@@ -1,11 +1,11 @@
 import pytest
 
-from chronicler.blocks import (Choice, ChoiceBlock, cap_block, check_block, choice_error, confirm_block,
+from src.blocks import (Choice, ChoiceBlock, cap_block, check_block, choice_error, confirm_block,
                                inquiry_block, match_decree)
-from chronicler.canon import CanonLine
-from chronicler.config import Limits
-from chronicler.decree import Decree
-from chronicler.verdict import Verdict
+from src.canon import CanonLine
+from src.config import Limits
+from src.decree import Decree
+from src.verdict import Verdict
 from tests.fakes import FakeClient, chron_json, payload_of, scripted_agent
 
 LIM = Limits()
@@ -24,8 +24,8 @@ def test_check_block(brief, opts, ok):
 
 
 def test_inquiry_prompt_states_the_limits():
-    from chronicler.chron import prompt_path
-    from chronicler.config import PROMPTS_DIR
+    from src.chron import prompt_path
+    from src.config import PROMPTS_DIR
     text = prompt_path(PROMPTS_DIR, "inquiry_block").read_text(encoding="utf-8")
     assert f"At most {LIM.brief_sentences} sentences" in text
     assert f"at most {LIM.option_chars} characters" in text

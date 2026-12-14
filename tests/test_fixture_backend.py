@@ -1,8 +1,8 @@
 """The shared fixtures run on FakeRepo by default and on real git for `git`-marked tests."""
 import pytest
 
-from chronicler.gitops import Repo
-from chronicler.session import WorldSession
+from src.gitops import Repo
+from src.session import WorldSession
 from tests.fake_repo import FakeRepo
 from tests.fakes import FakeClient
 from tests.repo_builders import build_genesis_repo

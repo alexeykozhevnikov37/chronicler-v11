@@ -2,15 +2,15 @@ from types import SimpleNamespace
 
 import pytest
 
-from chronicler import narrate
-from chronicler.calendar import Period, Span, parse_date
-from chronicler.decree import Answer
-from chronicler.report import Report
-from chronicler.reports import write_report
-from chronicler.narrate import chronicle_text, end_of_tick, wire
-from chronicler.state import load_state
-from chronicler.step import answer_inquiry, run_step
-from chronicler.textio import load_yaml, read_text
+from src import narrate
+from src.calendar import Period, Span, parse_date
+from src.decree import Answer
+from src.report import Report
+from src.reports import write_report
+from src.narrate import chronicle_text, end_of_tick, wire
+from src.state import load_state
+from src.step import answer_inquiry, run_step
+from src.textio import load_yaml, read_text
 from tests.fakes import (FakeClient, brief_of, chron_defaults, chron_json, payload_of, quiet_all, quiet_with,
                          raise_once, scripted_agent)
 

@@ -1,8 +1,8 @@
 """A stand-in for WorldSession with canned messages; records every call."""
 import threading
 
-from chronicler.messages import Message, Part
-from chronicler.session import Status, UndoNotice
+from src.messages import Message, Part
+from src.session import Status, UndoNotice
 
 
 class FakeLog:

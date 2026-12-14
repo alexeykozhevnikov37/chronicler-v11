@@ -2,14 +2,14 @@ from dataclasses import replace
 
 import pytest
 
-from chronicler.calendar import Span
-from chronicler.entity import dump_entity, load_entity
-from chronicler.inbox import load_inbox
-from chronicler.record import read_recent
-from chronicler.roles import DOMAIN_ROLES, ROLES
-from chronicler.state import load_state
-from chronicler.textio import dump_yaml, load_yaml, read_text, write_text
-from chronicler.step import StepError, run_step
+from src.calendar import Span
+from src.entity import dump_entity, load_entity
+from src.inbox import load_inbox
+from src.record import read_recent
+from src.roles import DOMAIN_ROLES, ROLES
+from src.state import load_state
+from src.textio import dump_yaml, load_yaml, read_text, write_text
+from src.step import StepError, run_step
 from tests.fakes import (FakeClient, brief_of, first_brief, first_user_text, is_first_turn, quiet_all,
                          quiet_with, role_of, scripted_agent)
 
@@ -160,8 +160,8 @@ def test_ceiling_and_refusals(app):
 
 
 def test_end_tick_ended_ids_are_sorted(app):
-    from chronicler.calendar import Calendar, Period, parse_date
-    from chronicler.tick import end_tick, make_ctx, start_tick
+    from src.calendar import Calendar, Period, parse_date
+    from src.tick import end_tick, make_ctx, start_tick
     _no_calls(app)
     cal = Calendar.from_world(load_yaml(read_text(app.main_world / "world.yaml")))
     ts = start_tick(app, cal, Period(parse_date("100-01-01"), parse_date("105-01-01")), [])

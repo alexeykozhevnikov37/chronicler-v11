@@ -5,7 +5,7 @@ import threading
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
 
-from chronicler.config import Limits
+from src.config import Limits
 
 LOGGER = "chronicler"
 _FORMAT = "%(asctime)s %(levelname)s %(name)s: %(message)s"

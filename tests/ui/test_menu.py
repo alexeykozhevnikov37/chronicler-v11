@@ -4,7 +4,7 @@ from dataclasses import replace
 from PySide6.QtCore import QPoint, Qt
 from PySide6.QtWidgets import QMessageBox
 
-from chronicler.prefs import load_tone, load_units, prefs_path
+from src.prefs import load_tone, load_units, prefs_path
 
 TEXTS = ["To main menu", "Settings", "Exit"]
 
@@ -158,7 +158,7 @@ def test_to_main_menu_keeps_the_session_when_the_work_does_not_stop(qtbot, windo
 
 
 def test_units_are_applied_even_if_saving_them_fails(qtbot, window, world_view, fake_session, monkeypatch):
-    import chronicler.ui.app as app_module
+    import src.ui.app as app_module
 
     def broken(path, units):
         raise OSError("read-only home")
@@ -214,7 +214,7 @@ def test_settings_page_saves_the_tone_for_genesis(qtbot, window, fake_flow):
 
 def test_tone_is_a_setting_of_any_world_and_new_sessions_get_it(qtbot, window):
     window.set_tone("realistic")
-    from chronicler.config import world_config
+    from src.config import world_config
     assert world_config(window.settings, "testia").tone == "realistic"
 
 
@@ -226,7 +226,7 @@ def test_tone_note_is_cleaned_and_capped_and_dropped_for_other_tones(qtbot, wind
 
 
 def test_tone_is_applied_even_if_saving_it_fails(qtbot, window, world_view, fake_session, monkeypatch):
-    import chronicler.ui.app as app_module
+    import src.ui.app as app_module
 
     def broken(path, tone, note=""):
         raise OSError("read-only home")

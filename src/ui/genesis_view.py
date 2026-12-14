@@ -7,12 +7,12 @@ from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit,
                                QPlainTextEdit, QPushButton, QScrollArea, QStackedWidget, QVBoxLayout, QWidget)
 
-from chronicler.calendar import is_standard
-from chronicler.genesis import Premise, Question, Sheet
-from chronicler.ui import texts
-from chronicler.ui.menu import menu_button, top_row
-from chronicler.ui.texts import ERROR_STYLE
-from chronicler.worlds import world_id
+from src.calendar import is_standard
+from src.genesis import Premise, Question, Sheet
+from src.ui import texts
+from src.ui.menu import menu_button, top_row
+from src.ui.texts import ERROR_STYLE
+from src.worlds import world_id
 
 logger = logging.getLogger("chronicler.ui")
 

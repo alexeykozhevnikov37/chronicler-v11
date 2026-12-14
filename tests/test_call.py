@@ -1,18 +1,18 @@
 import pytest
 
-from chronicler.call import (CallContext, NOTE_REVISION_INVALID, commit_subject, run_agent_call,
+from src.call import (CallContext, NOTE_REVISION_INVALID, commit_subject, run_agent_call,
                              run_continuity_call)
-from chronicler.calendar import Calendar, Period, WorldDate
-from chronicler.config import AppConfig, DEFAULT_MODELS, Limits
-from chronicler.entity import dump_entity, parse_entity
-from chronicler.index import build_index
-from chronicler.prompts import role_prompt_name
-from chronicler.inbox import Inbox
-from chronicler.report import REPORT_SCHEMA
-from chronicler.reports import load_report
-from chronicler.roles import ROLES
-from chronicler.runner import CallFailed
-from chronicler.state import State
+from src.calendar import Calendar, Period, WorldDate
+from src.config import AppConfig, DEFAULT_MODELS, Limits
+from src.entity import dump_entity, parse_entity
+from src.index import build_index
+from src.prompts import role_prompt_name
+from src.inbox import Inbox
+from src.report import REPORT_SCHEMA
+from src.reports import load_report
+from src.roles import ROLES
+from src.runner import CallFailed
+from src.state import State
 from tests.fakes import (FakeClient, continuity_with, bump_as_of, observations_entry, quiet_with, report_text,
                          response, scripted_agent, text, tool)
 
@@ -219,20 +219,20 @@ def _prompts(tmp_path):
 
 
 def test_explore_call_uses_the_explore_prompt_for_every_domain_role(tmp_path):
-    from chronicler.call import load_system_prompt
-    from chronicler.roles import DOMAIN_ROLES
+    from src.call import load_system_prompt
+    from src.roles import DOMAIN_ROLES
     p = _prompts(tmp_path)
     for role in DOMAIN_ROLES:
         assert load_system_prompt(p, role, "explore") == "EXPLORE\n"
 
 
 def test_preflight_call_uses_the_preflight_prompt(tmp_path):
-    from chronicler.call import load_system_prompt
+    from src.call import load_system_prompt
     assert load_system_prompt(_prompts(tmp_path), "continuity", "preflight") == "PREFLIGHT\n"
 
 
 def test_other_modes_use_the_role_prompt_alone(tmp_path):
-    from chronicler.call import load_system_prompt
+    from src.call import load_system_prompt
     p = _prompts(tmp_path)
     for role, mode in (("economy", "tick"), ("economy", "revision"), ("continuity", "audit"),
                        ("continuity", "preflight_x"), ("economy", "preflight"), ("continuity", "explore")):

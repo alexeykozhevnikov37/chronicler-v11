@@ -14,6 +14,6 @@ Python desktop app (PySide6): simulates an imaginary world with LLM agents; each
 
 ## Layout notes
 - `.worktrees/` holds git worktrees (a full copy of the repo each); Serena ignores it, and it is excluded from searches and edits.
-- Entry: `chronicler` gui-script or `python -m chronicler`.
+- Entry: `chronicler` gui-script or `python -m src`.
 
 Commands: `mem:suggested_commands`. Style: `mem:conventions`. Done-checklist: `mem:task_completion`. Stack: `mem:tech_stack`.

@@ -6,7 +6,7 @@ from collections.abc import Callable
 
 from PySide6.QtCore import QObject, Signal
 
-from chronicler.runner import Stopped
+from src.runner import Stopped
 
 _STOP = object()
 logger = logging.getLogger("chronicler.ui")

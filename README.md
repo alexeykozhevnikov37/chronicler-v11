@@ -22,7 +22,7 @@ pip install -e .                # add ".[dev]" to run the tests
 
 ```
 set ANTHROPIC_API_KEY=sk-ant-...        # Linux/macOS: export ANTHROPIC_API_KEY=...
-chronicler                              # or: python -m chronicler
+chronicler                              # or: python -m src
 ```
 
 Without the key, the start menu says so and New world and Load world are disabled.

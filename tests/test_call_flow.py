@@ -1,10 +1,10 @@
-from chronicler.calendar import Calendar, Period, WorldDate
-from chronicler.config import Limits
-from chronicler.dossier import build_dossier
-from chronicler.entity import parse_entity, dump_entity
-from chronicler.index import build_index, write_index
-from chronicler.lint import lint_call, passing_files
-from chronicler.tools import ToolBox, minimal_set
+from src.calendar import Calendar, Period, WorldDate
+from src.config import Limits
+from src.dossier import build_dossier
+from src.entity import parse_entity, dump_entity
+from src.index import build_index, write_index
+from src.lint import lint_call, passing_files
+from src.tools import ToolBox, minimal_set
 from tests.fakes import observations_entry
 
 W = ""

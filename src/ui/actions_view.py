@@ -4,11 +4,11 @@ from PySide6.QtGui import QIntValidator
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QSizePolicy,
                                QPushButton, QRadioButton, QStackedWidget, QStyle, QVBoxLayout, QWidget)
 
-from chronicler.blocks import Choice, ChoiceBlock, choice_error
-from chronicler.calendar import Span
-from chronicler.config import Limits
-from chronicler.session import Rejected
-from chronicler.ui.texts import ERROR_STYLE
+from src.blocks import Choice, ChoiceBlock, choice_error
+from src.calendar import Span
+from src.config import Limits
+from src.session import Rejected
+from src.ui.texts import ERROR_STYLE
 
 UNDO_QUESTION = "This action will erase the previous step progress. Are you sure?"
 DECIDE_TEXT = "Let the Chronicler decide"

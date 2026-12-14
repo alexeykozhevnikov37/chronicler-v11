@@ -1,11 +1,11 @@
 import pytest
 
-from chronicler.chron import KINDS, prompt_path
-from chronicler.config import DEFAULT_MODELS, AppConfig
-from chronicler.gitops import Repo
-from chronicler.prompts import role_prompt_name
-from chronicler.roles import ROLES
-from chronicler.textio import dump_yaml, write_text
+from src.chron import KINDS, prompt_path
+from src.config import DEFAULT_MODELS, AppConfig
+from src.gitops import Repo
+from src.prompts import role_prompt_name
+from src.roles import ROLES
+from src.textio import dump_yaml, write_text
 from tests.fake_repo import FakeRepo
 from tests.repo_builders import Tamper, build_genesis_repo
 
@@ -102,7 +102,7 @@ def repo_cls(request):
 def repo_backend(repo_cls, monkeypatch):
     """Every module that builds a Repo builds the test's backend. Contract tests choose their own class."""
     for mod in ("gitops", "session", "genesis", "worlds"):
-        monkeypatch.setattr(f"chronicler.{mod}.Repo", repo_cls)
+        monkeypatch.setattr(f"src.{mod}.Repo", repo_cls)
     yield
     FakeRepo.reset_all()
 
@@ -160,7 +160,7 @@ def tones(tmp_path):
 
 @pytest.fixture
 def app(repo, prompts, tones):
-    from chronicler.tick import App
+    from src.tick import App
 
     cfg = AppConfig(repo=repo.main, agent=repo.agent, world="testia", prompts_dir=prompts,
                     models=dict(DEFAULT_MODELS), tone_dir=tones)
@@ -169,6 +169,6 @@ def app(repo, prompts, tones):
 
 @pytest.fixture
 def settings(tmp_path, prompts, tones, git_env):
-    from chronicler.config import Settings
+    from src.config import Settings
 
     return Settings(worlds_home=tmp_path / "home", prompts_dir=prompts, logs_dir=tmp_path / "logs", tone_dir=tones)

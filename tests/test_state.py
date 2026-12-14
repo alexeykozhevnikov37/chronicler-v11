@@ -1,6 +1,6 @@
-from chronicler.state import *
-from chronicler.calendar import Period, WorldDate
-from chronicler.config import Limits
+from src.state import *
+from src.calendar import Period, WorldDate
+from src.config import Limits
 
 def test_counters_and_roundtrip(world):
     s = load_state(world)

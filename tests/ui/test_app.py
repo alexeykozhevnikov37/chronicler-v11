@@ -3,9 +3,9 @@ import threading
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QApplication, QMessageBox
 
-from chronicler.session import SessionError
-from chronicler.ui.app import MainWindow
-from chronicler.ui.runner import Runner
+from src.session import SessionError
+from src.ui.app import MainWindow
+from src.ui.runner import Runner
 from tests.ui.fake_session import FakeSession
 
 
@@ -101,8 +101,8 @@ def test_close_waits_for_worker_before_releasing(qtbot, settings, monkeypatch):
 
 
 def test_runner_failure_is_logged(qtbot, tmp_path):
-    from chronicler.logs import close_logging, setup_logging
-    from chronicler.config import Limits
+    from src.logs import close_logging, setup_logging
+    from src.config import Limits
     setup_logging(tmp_path / "logs", Limits())
     try:
         r = Runner()
@@ -119,8 +119,8 @@ def test_runner_failure_is_logged(qtbot, tmp_path):
 
 def test_user_steps_are_logged(qtbot, settings, tmp_path, monkeypatch):
     from dataclasses import replace
-    from chronicler.logs import close_logging
-    import chronicler.ui.app as app_module
+    from src.logs import close_logging
+    import src.ui.app as app_module
     monkeypatch.setattr(app_module, "save_units", lambda *a: None)
     w = MainWindow(replace(settings, logs_dir=tmp_path / "L"), lambda: None); qtbot.addWidget(w)
     try:
@@ -138,7 +138,7 @@ def test_user_steps_are_logged(qtbot, settings, tmp_path, monkeypatch):
 
 def test_loading_a_world_writes_its_log_under_its_id(qtbot, window, many_worlds, tmp_path):
     from dataclasses import replace
-    from chronicler.logs import close_logging
+    from src.logs import close_logging
     window.settings = replace(window.settings, logs_dir=tmp_path / "L")
     try:
         window.show_load()

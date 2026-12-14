@@ -3,9 +3,9 @@ from types import SimpleNamespace
 import anthropic
 import pytest
 
-from chronicler.config import PROMPT_CACHE_TTL, Limits
-from chronicler.runner import CUT_OFF_STUB, AgentSession, CallFailed, Stopped
-from chronicler.tools import STABLE_FILES, ToolBox, minimal_set
+from src.config import PROMPT_CACHE_TTL, Limits
+from src.runner import CUT_OFF_STUB, AgentSession, CallFailed, Stopped
+from src.tools import STABLE_FILES, ToolBox, minimal_set
 from tests.fakes import FakeClient, response, text, tool
 
 
@@ -158,7 +158,7 @@ def test_a_refused_write_keeps_its_text_in_the_history(world):
 
 def test_every_request_logs_its_token_split(world, caplog):
     import logging
-    from chronicler.logs import _logger
+    from src.logs import _logger
     u = SimpleNamespace(input_tokens=1, output_tokens=5, cache_read_input_tokens=20, cache_creation_input_tokens=300)
     c = FakeClient([response(tool("read_files", {"paths": []}, "a"), stop="tool_use", usage=u),
                     response(text("log: ok"), usage=u)])
@@ -176,7 +176,7 @@ def test_every_request_logs_its_token_split(world, caplog):
 
 def _request_lines(run):
     import logging
-    from chronicler.logs import _logger
+    from src.logs import _logger
     records = []
     h = logging.Handler(); h.emit = records.append
     _logger.addHandler(h); _logger.setLevel(logging.INFO)
@@ -268,7 +268,7 @@ def test_request_sends_a_clean_schema(world):
 
 
 def test_the_inserted_first_result_is_the_rendered_minimal_set(world):
-    from chronicler.tools import render_minimal
+    from src.tools import render_minimal
     b = box(world)
     c = FakeClient([response(text("log: ok"))])
     AgentSession(c, "m", "S", b, Limits()).start("Your brief")
@@ -279,7 +279,7 @@ def test_the_inserted_first_result_is_the_rendered_minimal_set(world):
 def test_world_files_are_a_second_cached_system_block(world):
     """world.yaml and canon/general.md are almost constant: they follow the system prompt as a block of their
     own, each ending in a one-hour breakpoint, and are left out of the inserted result."""
-    from chronicler.tools import render_minimal
+    from src.tools import render_minimal
     b = box(world)
     c = FakeClient([response(text("log: ok"))])
     AgentSession(c, "m", "SYS", b, Limits()).start("Your brief")

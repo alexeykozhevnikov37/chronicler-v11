@@ -1,8 +1,8 @@
-from chronicler.brief import build_brief, render_brief, select_recently_ended
-from chronicler.calendar import Calendar, Period, WorldDate
-from chronicler.dossier import Dossier, DossierItem
-from chronicler.index import build_index
-from chronicler.state import State
+from src.brief import build_brief, render_brief, select_recently_ended
+from src.calendar import Calendar, Period, WorldDate
+from src.dossier import Dossier, DossierItem
+from src.index import build_index
+from src.state import State
 
 CAL = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
 
@@ -51,8 +51,8 @@ def test_select_recently_ended(world):
 
 
 def test_foreign_summary_rows_carry_as_of(world):
-    from chronicler.dossier import build_dossier
-    from chronicler.config import Limits
+    from src.dossier import build_dossier
+    from src.config import Limits
     d = build_dossier("factions", build_index(world), CAL, WorldDate(100, 1, 1), Limits(), seeds=[],
                       regions=[], recently_changed=[], listed=["karth-city"], last_reads=[])
     row = _brief(dossier=d)["dossier"]["foreign"]["summaries"][0]

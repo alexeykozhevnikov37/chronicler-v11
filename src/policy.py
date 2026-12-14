@@ -1,7 +1,7 @@
 """Read/write policy for agent file access (spec 8.4)."""
 import re
 
-from chronicler.roles import CANON_FILE, CANON_STEMS, DOMAIN_ROLES, FOLDER, TECH_FILE, TECH_READ
+from src.roles import CANON_FILE, CANON_STEMS, DOMAIN_ROLES, FOLDER, TECH_FILE, TECH_READ
 
 _FOLDERS = frozenset(FOLDER.values())
 _BAD_CHARS = frozenset('<>:"|?*')

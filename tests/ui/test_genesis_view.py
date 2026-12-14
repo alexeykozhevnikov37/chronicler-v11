@@ -3,10 +3,10 @@ import threading
 from PySide6.QtGui import QCloseEvent, QImage
 from PySide6.QtWidgets import QFileDialog, QMessageBox
 
-from chronicler.calendar import STANDARD_MONTHS, STANDARD_SEASONS
-from chronicler.genesis import GenesisFailed, Question, Sheet
-from chronicler.ui import texts
-from chronicler.ui.genesis_view import SHEET_ROWS, calendar_text
+from src.calendar import STANDARD_MONTHS, STANDARD_SEASONS
+from src.genesis import GenesisFailed, Question, Sheet
+from src.ui import texts
+from src.ui.genesis_view import SHEET_ROWS, calendar_text
 from tests.ui.fake_flow import SHEET
 
 

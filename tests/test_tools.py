@@ -2,8 +2,8 @@ import os
 from pathlib import Path
 
 import pytest
-from chronicler.tools import *
-from chronicler.config import Limits
+from src.tools import *
+from src.config import Limits
 
 def box(world, role="factions", mode="tick", own=("factions/karth.md",)):
     return ToolBox(role, world, minimal_set(role, list(own), []), mode, Limits())
@@ -171,8 +171,8 @@ def test_render_minimal():
 
 
 def test_agent_session_offers_read_necessary_files_and_the_chronicler_does_not():
-    from chronicler.config import Limits
-    from chronicler.runner import AgentSession, ChronSession
+    from src.config import Limits
+    from src.runner import AgentSession, ChronSession
     agent = AgentSession(None, "m", "S", ToolBox("factions", Path("."), [], "tick", Limits()), Limits())
     assert "read_necessary_files" in [t["name"] for t in agent._tool_schemas()]
     chron = ChronSession(None, "m", "S", Limits())
@@ -180,7 +180,7 @@ def test_agent_session_offers_read_necessary_files_and_the_chronicler_does_not()
 
 
 def test_shared_files_and_minimal_set(world):
-    from chronicler.textio import write_text
+    from src.textio import write_text
     write_text(world / "observations" / "population.md", "x\n")
     write_text(world / "observations" / "economy.md", "x\n")
     shared = shared_files(world)
@@ -197,7 +197,7 @@ def test_shared_files_and_minimal_set(world):
 
 
 def test_list_files_lists_active_entity_files(world):
-    from chronicler.textio import write_text
+    from src.textio import write_text
     write_text(world / "_archive" / "factions" / "old.md", "---\nid: old\nname: Old\ntype: state\n---\n")
     b = box(world)
     assert "factions/karth.md | Karth | state" in b.list_files("factions").splitlines()
@@ -233,8 +233,8 @@ def tbox(world, **kw):
 
 
 def test_touch_files_sets_only_as_of(world):
-    from chronicler.entity import parse_entity
-    from chronicler.textio import read_text
+    from src.entity import parse_entity
+    from src.textio import read_text
     before = read_text(world / "factions" / "karth.md")
     b = tbox(world)
     out = b.touch_files(["factions/karth.md", "factions/velm.md"])
@@ -257,7 +257,7 @@ def test_touch_files_reports_each_failure(world):
 
 
 def test_touch_files_refuses_a_file_that_is_not_an_entity_and_without_a_date(world):
-    from chronicler.textio import write_text
+    from src.textio import write_text
     write_text(world / "factions" / "plain.md", "no frontmatter\n")
     out = tbox(world).touch_files(["factions/plain.md"])
     assert out["succeeded"] == [] and "factions/plain.md" in out["failed"]
@@ -288,7 +288,7 @@ def edit(path, old, new):
 
 
 def test_replace_in_files_edits_file_by_file(world):
-    from chronicler.textio import read_text
+    from src.textio import read_text
     b = tbox(world)
     out = b.replace_in_files([edit("factions/karth.md", "A grain kingdom", "A barley kingdom"),
                               edit("factions/karth.md", "The Grain Kingdom", "The Barley Kingdom"),
@@ -304,7 +304,7 @@ def test_replace_in_files_edits_file_by_file(world):
 
 
 def test_replace_in_files_is_all_or_nothing_per_file_and_needs_one_match(world):
-    from chronicler.textio import read_text
+    from src.textio import read_text
     before = read_text(world / "factions" / "karth.md")
     b = tbox(world)
     out = b.replace_in_files([edit("factions/karth.md", "A grain kingdom", "A barley kingdom"),
@@ -328,7 +328,7 @@ def test_replace_in_files_refusals(world):
 
 def test_agent_session_runs_the_new_tools(world):
     import json
-    from chronicler.runner import AgentSession
+    from src.runner import AgentSession
     s = AgentSession(None, "m", "S", tbox(world), Limits())
     out = json.loads(s._run_tool("touch_files", {"paths": ["factions/karth.md", "factions/nope.md"]}))
     assert out["succeeded"] == ["factions/karth.md"] and list(out["failed"]) == ["factions/nope.md"]
@@ -340,7 +340,7 @@ def test_agent_session_runs_the_new_tools(world):
 
 
 def test_explore_box_keeps_its_reads_after_a_revision(world):
-    from chronicler.textio import write_text
+    from src.textio import write_text
     write_text(world / "chronicle" / "P-0001-100-01-01.md", "A pass.\n")
     b = box(world, mode="explore")
     b.begin_revision()
@@ -359,7 +359,7 @@ def test_read_only_box_refuses_writes(world):
 
 
 def test_list_files_in_an_explore_call(world):
-    from chronicler.textio import write_text
+    from src.textio import write_text
     write_text(world / "chronicle" / "P-0001-100-01-01.md", "A pass.\n")
     write_text(world / "chronicle" / "P-0002-100-02-01.md", "Another.\n")
     write_text(world / "_archive" / "factions" / "old.md", "---\nid: old\nname: Old\ntype: state\n---\n")
@@ -390,7 +390,7 @@ def test_explore_schema_widens_the_folder_enum():
 
 def test_tool_errors_are_logged(world):
     import logging
-    from chronicler.runner import AgentSession
+    from src.runner import AgentSession
     records = []
 
     class Grab(logging.Handler):

@@ -11,18 +11,18 @@ from PySide6.QtGui import QFont
 from PySide6.QtWidgets import (QApplication, QLabel, QListWidget, QListWidgetItem, QMainWindow,
                                QMessageBox, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
-from chronicler.config import Settings, load_settings
-from chronicler.genesis import GenesisFlow
-from chronicler.logs import setup_logging
-from chronicler.prefs import clean_tone_note, prefs_path, save_tone, save_units
-from chronicler.prompts import verify_prompts, verify_tones
-from chronicler.runner import make_client
-from chronicler.session import SessionError, WorldSession
-from chronicler.ui.genesis_view import GenesisView
-from chronicler.ui.menu import MenuOverlay
-from chronicler.ui.runner import Runner
-from chronicler.ui.world_view import WorldView
-from chronicler.worlds import clean_unfinished, list_worlds
+from src.config import Settings, load_settings
+from src.genesis import GenesisFlow
+from src.logs import setup_logging
+from src.prefs import clean_tone_note, prefs_path, save_tone, save_units
+from src.prompts import verify_prompts, verify_tones
+from src.runner import make_client
+from src.session import SessionError, WorldSession
+from src.ui.genesis_view import GenesisView
+from src.ui.menu import MenuOverlay
+from src.ui.runner import Runner
+from src.ui.world_view import WorldView
+from src.worlds import clean_unfinished, list_worlds
 
 logger = logging.getLogger("chronicler.ui")
 NO_KEY = "Set ANTHROPIC_API_KEY to start."

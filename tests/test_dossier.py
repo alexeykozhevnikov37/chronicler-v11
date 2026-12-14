@@ -1,8 +1,8 @@
-from chronicler.dossier import *
-from chronicler.index import build_index
-from chronicler.calendar import Calendar, WorldDate
-from chronicler.config import Limits
-from chronicler.textio import write_text
+from src.dossier import *
+from src.index import build_index
+from src.calendar import Calendar, WorldDate
+from src.config import Limits
+from src.textio import write_text
 
 CAL = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
 

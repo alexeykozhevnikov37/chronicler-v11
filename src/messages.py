@@ -4,7 +4,7 @@ import os
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
-from chronicler.textio import read_text
+from src.textio import read_text
 
 ABANDONED = "Abandoned when the Chronicler was closed."
 

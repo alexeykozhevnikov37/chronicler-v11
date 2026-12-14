@@ -5,15 +5,15 @@ from dataclasses import replace
 
 import pytest
 
-from chronicler.chron import ChronEnv
-from chronicler.genesis import GenesisFailed, GenesisFlow, Premise, Question, Sheet
-from chronicler.observations import render_observations
-from chronicler.roles import DOMAIN_ROLES, FOLDER, owner_of
-from chronicler.runner import CallFailed, Stopped
-from chronicler.textio import dump_yaml, load_yaml, read_text
-from chronicler.world import SHEET_SCHEMA, check_sheet, notes_lines, validate_world_yaml
-from chronicler.worlds import GENESIS_MARKER, list_worlds
-from chronicler.config import Limits
+from src.chron import ChronEnv
+from src.genesis import GenesisFailed, GenesisFlow, Premise, Question, Sheet
+from src.observations import render_observations
+from src.roles import DOMAIN_ROLES, FOLDER, owner_of
+from src.runner import CallFailed, Stopped
+from src.textio import dump_yaml, load_yaml, read_text
+from src.world import SHEET_SCHEMA, check_sheet, notes_lines, validate_world_yaml
+from src.worlds import GENESIS_MARKER, list_worlds
+from src.config import Limits
 from tests.conftest import _ent
 from tests.fakes import (FakeClient, chron_json, continuity_with, kind_of, payload_of, response,
                          scripted_agent)
@@ -195,7 +195,7 @@ def test_confirm_creates_world(settings, client_for, repo_cls):
 
 
 def test_genesis_writes_empty_inbox(settings, client_for):
-    from chronicler.inbox import load_inbox
+    from src.inbox import load_inbox
     wid = flow_of(settings, client_for, full_script()).confirm()
     w = settings.worlds_home / wid
     assert (w / "inbox.yaml").exists() and load_inbox(w).items == []
@@ -414,7 +414,7 @@ def test_genesis_writes_the_world_at_the_repository_root(settings, client_for):
 
 
 def test_confirm_saves_the_call_log(settings, client_for, repo_cls):
-    from chronicler.worlds import read_genesis_debug
+    from src.worlds import read_genesis_debug
     wid = flow_of(settings, client_for, full_script()).confirm()
     entries = read_genesis_debug(repo_cls(settings.worlds_home / wid, settings.worlds_home / ".agents" / wid).local_dir)
     calls = {e["call"] for e in entries if e["kind"] == "chronicler"}

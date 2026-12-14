@@ -3,10 +3,10 @@ import json
 import pytest
 from jsonschema import Draft202012Validator
 
-from chronicler.calendar import Calendar, Period, WorldDate
-from chronicler.config import Limits
-from chronicler.report import REPORT_SCHEMA, ReportError, parse_report, validate_report
-from chronicler.roles import DOMAIN_ROLES
+from src.calendar import Calendar, Period, WorldDate
+from src.config import Limits
+from src.report import REPORT_SCHEMA, ReportError, parse_report, validate_report
+from src.roles import DOMAIN_ROLES
 
 CAL = Calendar([(f"M{i:02d}", 30) for i in range(1, 13)], [])
 P = Period(WorldDate(100, 1, 1), WorldDate(110, 1, 1))

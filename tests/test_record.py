@@ -1,8 +1,8 @@
-from chronicler.calendar import Period, WorldDate
-from chronicler.record import (CallRecord, PassRecord, ids_in, last_reads, read_recent,
+from src.calendar import Period, WorldDate
+from src.record import (CallRecord, PassRecord, ids_in, last_reads, read_recent,
                                render_record, write_record)
-from chronicler.runner import Usage
-from chronicler.tools import ReadEntry
+from src.runner import Usage
+from src.tools import ReadEntry
 
 
 def test_round_trip_frontmatter(world):
@@ -76,9 +76,9 @@ def test_record_moves_and_timing(world):
 
 
 def test_debug_entry_carries_dossier_and_failed_reads():
-    from chronicler.record import CallRecord, debug_entry
-    from chronicler.runner import Usage
-    from chronicler.tools import FailedRead
+    from src.record import CallRecord, debug_entry
+    from src.runner import Usage
+    from src.tools import FailedRead
     rec = CallRecord(name="n", role="factions", mode="tick",
                      brief={"dossier": {"own": [{"path": "factions/a.md", "reason": "ongoing"}],
                                         "foreign": {"summaries": [], "paths": ["population/b.md"]}}},
@@ -93,8 +93,8 @@ def test_debug_entry_carries_dossier_and_failed_reads():
 
 
 def test_debug_entry_carries_tools():
-    from chronicler.record import CallRecord, debug_entry
-    from chronicler.runner import Usage
+    from src.record import CallRecord, debug_entry
+    from src.runner import Usage
     base = dict(name="n", role="factions", mode="tick", brief={}, minimal=[], reads=[], written=[], report=None,
                 merged=[], usage=Usage(), turns=1)
     assert debug_entry(CallRecord(**base, tools={"read_files": 2}))["tools"] == {"read_files": 2}

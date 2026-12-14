@@ -1,5 +1,5 @@
-from chronicler.config import Limits
-from chronicler.observations import (Observations, changed_rows, parse_observations, path_of,
+from src.config import Limits
+from src.observations import (Observations, changed_rows, parse_observations, path_of,
                                      render_observations, validate_observations)
 
 

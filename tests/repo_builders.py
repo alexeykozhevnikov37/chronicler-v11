@@ -5,8 +5,8 @@ import shutil
 import subprocess
 from pathlib import Path
 
-from chronicler.gitops import Repo
-from chronicler.textio import write_text
+from src.gitops import Repo
+from src.textio import write_text
 
 
 def build_genesis_repo(repo_cls: type[Repo], world: Path, tmp_path: Path, with_remote: bool = True,
