@@ -314,6 +314,20 @@ def test_rewind_with_broken_remote_changes_nothing(any_repo, tamper):     # Revi
     assert any_repo.live_prompts() == [1] and any_repo.guard().ok
 
 
+def test_push_with_broken_remote_fails_and_keeps_the_commit(any_repo, tamper):
+    write_text(any_repo.main / "state.yaml", "date: 110-01-01\n")
+    any_repo.commit_main("tick")
+    any_repo.tag_prompt(2)
+    tamper.break_remote()
+    head, tags = any_repo.head(), any_repo._tags()
+    with pytest.raises(GitError, match="push"):
+        any_repo.push_prompt(2)
+    assert any_repo.head() == head and any_repo._tags() == tags and any_repo.is_clean()
+    tamper.restore_remote()
+    any_repo.push_prompt(2)
+    assert any_repo.guard().ok
+
+
 def test_rewind_with_rejected_push_changes_nothing_on_either_side(any_repo, tamper):
     _second_prompt(any_repo)
     tamper.advance_remote()                                # someone else pushed: the lease is stale

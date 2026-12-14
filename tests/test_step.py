@@ -104,16 +104,35 @@ def test_pending_reads_join_the_commit(app, repo):
     assert not pending(app).exists()
 
 
-def test_pending_reads_stay_when_the_commit_fails(app, repo, monkeypatch):
+@pytest.mark.parametrize("target", ["history.commit_reads", "chronicle.write_entry", "save_state",
+                                    "commit_main", "tag_prompt"])
+def test_step_that_cannot_be_saved_is_undone(app, repo, monkeypatch, target):
     history.defer_reads(app.local_dir, ["h-000001"])
+    base = repo.head()
 
-    def refuse(subject):
+    def refuse(*args):
         raise OSError("disk full")
 
-    monkeypatch.setattr(repo, "commit_main", refuse)
-    with pytest.raises(OSError):
-        step(app)
-    assert pending(app).exists()
+    if target in ("commit_main", "tag_prompt"):
+        monkeypatch.setattr(repo, target, refuse)
+    else:
+        monkeypatch.setattr(f"src.step.{target}", refuse)
+    with pytest.raises(StepError) as e:
+        step(app, notes=[("Dwell on trade.", None)])
+    assert str(e.value) == "The step could not be saved: disk full"
+    assert repo.head() == base and repo.changed_paths("P-0001") == [] and repo.live_prompts() == [1]
+    assert load_state(app.world).date == "100-01-01"
+    assert load_yaml(read_text(pending(app))) == {"h-000001": 1}
+
+
+def test_failed_push_keeps_the_result(app, repo, tamper):
+    history.defer_reads(app.local_dir, ["h-000001"])
+    tamper.break_remote()
+    r = step(app)
+    assert (r.prompt, r.date, r.narrative) == (2, "100-07-01", "Nothing stirred.")
+    assert r.warning.startswith("The step is saved, but it could not be pushed to the remote: git push ")
+    assert r.warning.endswith(" Push it with git before the next action.")
+    assert repo.live_prompts() == [1, 2] and repo.is_clean() and not pending(app).exists()
 
 
 def test_notes_are_in_the_step_commit_and_in_the_result(app, repo):

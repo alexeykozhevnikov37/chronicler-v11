@@ -312,6 +312,9 @@ class FakeRepo(Repo):
         if not self.has_remote():
             return
         remote, tag = m.remote, f"P-{n:04d}"
+        if remote.broken:
+            raise GitError(f"git push -q -u {self.remote} {self.branch} failed (128): "
+                           "unable to access the remote repository")
         if tag not in m.tags:
             raise GitError(f"git push failed (1): src refspec refs/tags/{tag} does not match any")
         head = self._resolve(self.branch).sha

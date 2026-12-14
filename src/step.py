@@ -12,6 +12,7 @@ from .calendar import Period, Span, parse_date, period_dict
 from .call import run_world_call
 from .config import Limits
 from .engine import App
+from .gitops import GitError
 from .inputs import NOTES, call_input
 from .lint import lint_tree
 from .runner import CallFailed
@@ -43,6 +44,7 @@ class StepResult:
     headline: str
     narrative: str
     notes: list[str]
+    warning: str = ""   # the step is saved, but something is left for the user to do
 
 
 def check_answer(answer: dict, limits: Limits) -> list[str]:
@@ -103,11 +105,20 @@ def run_step(app: App, span: Span, *, decree: str | None = None, notes: list[tup
         raise StepError(_FAILURES[e.reason].format(detail=e.detail)) from e
 
     headline, narrative = answer["headline"], answer["narrative"]
-    history.commit_reads(world, app.local_dir, tools.reads)
-    chronicle.write_entry(world, prompt, period["from"], period["to"], headline, narrative)
-    save_state(world, State(str(end), asdict(span)))
-    repo.commit_main(f"[{app.cfg.world}] P-{prompt:04d} {end} | {headline}")
+    try:
+        history.commit_reads(world, app.local_dir, tools.reads)
+        chronicle.write_entry(world, prompt, period["from"], period["to"], headline, narrative)
+        save_state(world, State(str(end), asdict(span)))
+        repo.commit_main(f"[{app.cfg.world}] P-{prompt:04d} {end} | {headline}")
+        repo.tag_prompt(prompt)
+    except Exception as e:
+        repo.reset_main(base)
+        raise StepError(f"The step could not be saved: {e}") from e
     history.clear_pending(app.local_dir)
-    repo.tag_prompt(prompt)
-    repo.push_prompt(prompt)
-    return StepResult(prompt, str(end), headline, narrative, note_lines)
+    warning = ""
+    try:
+        repo.push_prompt(prompt)
+    except GitError as e:
+        warning = (f"The step is saved, but it could not be pushed to the remote: {e} "
+                   "Push it with git before the next action.")
+    return StepResult(prompt, str(end), headline, narrative, note_lines, warning)

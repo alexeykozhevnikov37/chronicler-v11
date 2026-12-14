@@ -305,7 +305,7 @@ One Chronicler call with tools (§6, §7), covering the whole span, whether it i
    - raises an Inquiry when events cross a boundary (§8.4).
 3. **The answer.** The final message is one JSON object, checked against a schema: `headline` (one line of 1 to `Limits.headline_chars`, 140, characters) and `narrative` (1 to `Limits.narrative_words`, 1500, words; §9). An invalid answer is sent back with the errors, at most `Limits.answer_corrections` (2) times.
 4. **Lint.** The app lints the working tree (§10). On errors the call continues in the same conversation with the errors, at most `Limits.lint_revisions` (3) times.
-5. **End.** The app writes the chronicle entry, sets `date` and `last_span`, commits everything as one commit, tags `P-NNNN`, pushes when there is a remote, and shows the narrative as the message's response.
+5. **End.** The app writes the chronicle entry, sets `date` and `last_span`, commits everything as one commit, tags `P-NNNN`, pushes when there is a remote, and shows the narrative as the message's response. When writing, committing or tagging fails, the tree is reset to the last tag, the user is told why, and the world stays at its date. When only the push fails, the step stays saved: the narrative is shown with a warning that gives the git error and asks the user to push with git before the next action.
 
 The commit subject is `[<world>] P-NNNN <date> | <headline>`.
 
