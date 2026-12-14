@@ -1,10 +1,13 @@
-"""World calendar: dates (Y-MM-DD), spans, date arithmetic."""
+"""World calendar: dates (Y-MM-DD), spans, date arithmetic.
+
+A date before year 1 has a negative year; there is no year 0. Arithmetic is defined for years from 1 only.
+"""
 from __future__ import annotations
 
 import re
 from dataclasses import dataclass
 
-_DATE_RE = re.compile(r"([0-9]+)-([0-9]{2})-([0-9]{2})")
+_DATE_RE = re.compile(r"(-?[0-9]+)-([0-9]{2})-([0-9]{2})")
 _SPAN_RE = re.compile(r"(?:([0-9]+)y)?(?:([0-9]+)m)?(?:([0-9]+)d)?(?=\s|$)", re.IGNORECASE)
 
 
@@ -22,7 +25,10 @@ def parse_date(text: str) -> WorldDate:
     m = _DATE_RE.fullmatch(text) if isinstance(text, str) else None
     if not m:
         raise ValueError(f"not a Y-MM-DD date: {text!r}")
-    return WorldDate(int(m.group(1)), int(m.group(2)), int(m.group(3)))
+    year = int(m.group(1))
+    if year == 0:
+        raise ValueError(f"there is no year 0: {text!r}")
+    return WorldDate(year, int(m.group(2)), int(m.group(3)))
 
 
 @dataclass(frozen=True)
@@ -94,7 +100,7 @@ class Calendar:
         return sum(n for _, n in self.months)
 
     def valid(self, d: WorldDate) -> bool:
-        return (d.year >= 0 and 1 <= d.month <= len(self.months)
+        return (d.year != 0 and 1 <= d.month <= len(self.months)
                 and 1 <= d.day <= self.months[d.month - 1][1])
 
     def _ordinal(self, d: WorldDate) -> int:

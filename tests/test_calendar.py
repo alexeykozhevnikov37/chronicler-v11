@@ -39,3 +39,25 @@ def test_from_world_and_season(world):
     assert cal.year_days == 360
     assert cal.season_of(WorldDate(100, 5, 1)) == "Summer"
     assert cal.valid(WorldDate(100, 12, 30)) and not cal.valid(WorldDate(100, 12, 31))
+
+def test_negative_year_round_trip():
+    d = parse_date("-44-03-15")
+    assert (d.year, d.month, d.day) == (-44, 3, 15)
+    assert str(d) == "-44-03-15"
+
+def test_year_zero_is_rejected():
+    for text in ("0-01-01", "-0-01-01"):
+        with pytest.raises(ValueError):
+            parse_date(text)
+
+def test_valid_across_year_one():
+    assert CAL.valid(WorldDate(-44, 3, 15))
+    assert not CAL.valid(WorldDate(-44, 13, 1)) and not CAL.valid(WorldDate(-44, 3, 31))
+    assert not CAL.valid(WorldDate(0, 1, 1))
+
+def test_dates_order_across_year_one():
+    assert parse_date("-2-12-30") < parse_date("-1-01-01") < parse_date("1-01-01")
+
+def test_adding_a_month_clamps_the_day():          # standard calendar
+    std = Calendar(list(STANDARD_MONTHS), [])
+    assert str(std.add(parse_date("431-01-31"), Span(months=1))) == "431-02-28"

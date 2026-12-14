@@ -106,7 +106,7 @@ Git refs:
 
 Prompt numbers are never reused: the next number is one more than the highest among `P-` and `rewound/P-` tags. The remote is optional: when the repository has the configured remote (default `origin`), it is fetched at the start of a prompt and pushed at the end of a state-changing prompt. The app never adds or removes remotes.
 
-**Dates.** Every stored date has the form `Y-MM-DD`, for example `431-06-12`, where `MM` is the month's position in the world's calendar. A date before year 1 has a leading minus (`-44-03-15`); only history entries may carry one. A year is the sum of the months' days; there is no leap rule unless the calendar defines one. Adding years or months keeps the day of the month, clamped to the month's length.
+**Dates.** Every stored date has the form `Y-MM-DD`, for example `431-06-12`, where `MM` is the month's position in the world's calendar. A date before year 1 has a leading minus (`-44-03-15`); only history entries may carry one. There is no year 0. A year is the sum of the months' days; there is no leap rule unless the calendar defines one. Adding years or months keeps the day of the month, clamped to the month's length.
 
 ### 5.2 Knowledge base
 
