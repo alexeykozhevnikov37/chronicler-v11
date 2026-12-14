@@ -244,6 +244,8 @@ The model reaches the world only through these tools. Tool schemas are strict. A
 
 There is no tool that changes or deletes a history entry, and none that writes `world.yaml`, `world_notes.md`, `state.yaml`, `history_reads.yaml`, `genesis/` or `chronicle/`.
 
+`write_files` and `replace_in_files` store every file with `\r\n` and `\r` turned into `\n` and with one trailing newline. `read_files` and `history_read` answer item by item: the ones found are in `files` or `entries`, each other one is named with its reason in `errors`, and only the history entries found count as read.
+
 Limits enforced by the tools:
 
 - A call is stopped after `Limits.max_turns` (50) model turns without a final answer.
