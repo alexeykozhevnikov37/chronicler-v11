@@ -214,6 +214,28 @@ def test_refusal_and_api_failures(world):
     assert e.value.reason == "api" and "boom" in str(e.value)
 
 
+@pytest.mark.parametrize("error", ["ReadError", "RemoteProtocolError", "ReadTimeout"])
+def test_a_connection_lost_mid_stream_is_an_api_failure(world, error):
+    """The errors of the HTTP library are not all wrapped by the SDK while a stream is read."""
+    http = pytest.importorskip("httpx2" if hasattr(anthropic._base_client, "httpx2") else "httpx")
+
+    class Dropped:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+        def get_final_message(self):
+            raise getattr(http, error)("connection lost")
+
+    conv = conversation(world, [])
+    conv.client.messages.stream = lambda **kwargs: Dropped()
+    with pytest.raises(CallFailed) as e:
+        conv.ask("Go.", SCHEMA)
+    assert e.value.reason == "api" and "connection lost" in e.value.detail
+
+
 def test_stop_flag_raises_stopped_before_a_request(world):
     conv = conversation(world, [], stop=lambda: True)
     with pytest.raises(Stopped):

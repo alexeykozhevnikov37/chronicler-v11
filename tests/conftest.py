@@ -2,7 +2,8 @@ import json
 
 import pytest
 
-from src.config import Settings
+from src.config import AppConfig, Settings
+from src.engine import App
 from src.gitops import Repo
 from src.prompts import CALL_KINDS, prompt_name
 from src.textio import dump_yaml, write_text
@@ -131,6 +132,12 @@ def settings(tmp_path, prompts, git_env):
 @pytest.fixture
 def repo(world, tmp_path, git_env, repo_cls):
     return build_genesis_repo(repo_cls, world, tmp_path)
+
+
+@pytest.fixture
+def app(repo, prompts):
+    """The App of the genesis repository; a test that calls a model assigns `client`."""
+    return App(AppConfig(repo=repo.main, world="testia", prompts_dir=prompts), repo, None)
 
 
 @pytest.fixture

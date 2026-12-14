@@ -338,7 +338,7 @@ After the call the app lints as in a step. If the model changed a knowledge file
 
 A call fails when the turn guard stops it, its answer is still invalid after its corrections, the lint still fails after its revisions, the answer was cut off too often, or the API fails after the SDK's own retries.
 
-1. The working tree is reset to the last tag (the notes of the prompt are written again) and the call is run once more from scratch. The user is not asked twice: the input of the second run carries the Inquiries and the clarifying question of the first run with their answers, as settled, and `ask_user` on a boundary already answered is refused.
+1. The working tree is reset to the last tag (the notes of the prompt are written again) and the call is run once more from scratch. The user is not asked twice: the input of the second run carries the Inquiries and the clarifying question of the first run with their answers, as settled, and `ask_user` on a boundary already answered is refused. The history entries read in a run that failed are not counted (§5.4).
 2. If it fails again, the prompt is abandoned: the tree is reset to the last tag, nothing is tagged, and the user is told why. The world stays at its date.
 
 A call without tools (Intake, span choice, the Genesis sheet) that fails is run once more; a second failure ends the prompt with the reason, and nothing was written.

@@ -2,7 +2,9 @@
 import json
 import time
 from collections.abc import Callable
+from contextlib import suppress
 from dataclasses import dataclass
+from importlib import import_module
 
 import anthropic
 
@@ -38,6 +40,19 @@ class Usage:
     def total_input(self) -> int:
         """All input tokens of the call: the fresh ones plus those read from and written to the prompt cache."""
         return self.input + self.cache_read + self.cache_write
+
+
+def _transport_errors() -> tuple[type[Exception], ...]:
+    """The errors of the SDK's HTTP library, which the SDK does not always wrap while a stream is read. The library
+    is `httpx2` in recent versions of the SDK and `httpx` in earlier ones."""
+    found = []
+    for name in ("httpx", "httpx2"):
+        with suppress(ImportError):
+            found.append(import_module(name).TransportError)
+    return tuple(found)
+
+
+_API_ERRORS = (anthropic.APIError, *_transport_errors())
 
 
 class CallFailed(Exception):
@@ -114,7 +129,7 @@ class Conversation:
         try:
             with self.client.messages.stream(**kwargs) as stream:
                 return stream.get_final_message()
-        except anthropic.APIError as e:
+        except _API_ERRORS as e:
             raise CallFailed("api", str(e)) from e
         finally:
             self.model_seconds += time.monotonic() - t0
