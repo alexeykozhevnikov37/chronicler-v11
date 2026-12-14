@@ -1,0 +1,24 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chronicler"
+version = "0.1.0"
+requires-python = ">=3.11"
+dependencies = ["pyyaml", "anthropic", "jsonschema", "PySide6"]
+
+[project.optional-dependencies]
+dev = ["pytest", "pytest-xdist", "pytest-qt"]
+
+[project.gui-scripts]
+chronicler = "chronicler.ui.app:main"
+
+[tool.setuptools]
+packages = ["chronicler", "chronicler.ui"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["git: needs real git; skipped unless --real-git or -m is given"]
+tmp_path_retention_policy = "none"
+tmp_path_retention_count = 0

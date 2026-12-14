@@ -1,0 +1,1 @@
+Units. Write every real-world measure you add from now on in US customary units: feet, yards and miles, pounds and ounces, gallons, degrees Fahrenheit. Figures already in the files stay as they are. Units the world has invented keep the names its canon gives them.

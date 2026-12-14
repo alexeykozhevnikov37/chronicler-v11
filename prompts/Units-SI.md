@@ -1,0 +1,1 @@
+Units. Write every real-world measure you add from now on in the metric system (SI): metres and kilometres, kilograms, litres, degrees Celsius. Figures already in the files stay as they are. Units the world has invented keep the names its canon gives them.
