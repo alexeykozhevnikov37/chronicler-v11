@@ -5,7 +5,7 @@ from pathlib import Path
 
 from . import chronicle, current, knowledge
 from .config import Limits
-from .textio import dump_yaml, read_text
+from .textio import dump_yaml, load_yaml, read_text
 
 WORLD = "world.yaml"
 NOTES = "world_notes.md"
@@ -27,8 +27,12 @@ def _yaml(mapping: dict | None) -> str:
 
 
 def world_block(world: Path) -> str:
-    """`world.yaml` and every knowledge file, the second system block."""
-    return _sections([(p, _read(world, p)) for p in [WORLD, *knowledge.paths(world)]])
+    """`world.yaml` and every knowledge file, the second system block. The world's name is only a label (§8.8):
+    no call is given it."""
+    fixed = load_yaml(_read(world, WORLD)) or {}
+    fixed.pop("name", None)
+    return _sections([(WORLD, dump_yaml(fixed) if fixed else ""),
+                      *((p, _read(world, p)) for p in knowledge.paths(world))])
 
 
 def call_input(kind: str, world: Path, limits: Limits, *, date: str, period: dict | None = None, register: int,

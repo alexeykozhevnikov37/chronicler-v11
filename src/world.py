@@ -1,15 +1,15 @@
-"""The world sheet and `world.yaml` checks of Genesis (§5, §10.8)."""
+"""The world sheet of Genesis (§8.8): its schema, its checks and `world.yaml` from it (§5.7)."""
 from __future__ import annotations
 
 from .calendar import Calendar, parse_date
 from .config import Limits
 from .notes import Note, render_notes
-from .report import _STR, _STRS, _arr, _obj
+from .schemas import _STR, _STRS, _arr, _obj
 
 MAGIC_LEVELS = ("none", "low", "medium", "high")
 
 SHEET_SCHEMA: dict = _obj(
-    name=_STR,
+    known_world={"type": "boolean"},
     magic={"type": "string", "enum": list(MAGIC_LEVELS)},
     magic_notes=_STR,
     prolog=_STR,
@@ -21,8 +21,6 @@ SHEET_SCHEMA: dict = _obj(
         start_date=_STR,
     ),
 )
-
-_WORLD_FIELDS = ("name", "magic", "magic_notes", "start_date", "calendar")
 
 
 def _calendar_errors(calendar, label: str) -> tuple[Calendar | None, list[str]]:
@@ -52,62 +50,47 @@ def _calendar_errors(calendar, label: str) -> tuple[Calendar | None, list[str]]:
         return None, [f"{label}: the calendar is malformed ({type(e).__name__}: {e})"]
 
 
-def check_sheet(sheet: dict, name: str, limits: Limits) -> list[str]:
-    errors: list[str] = []
-    if sheet.get("name") != name:
-        errors.append(f"name: must be {name!r}, not {sheet.get('name')!r}")
-    cal, cal_errors = _calendar_errors(sheet.get("calendar"), "calendar")
-    errors += cal_errors
+def check_sheet(sheet: dict, limits: Limits) -> list[str]:
+    """What is wrong with a sheet that fits `SHEET_SCHEMA`."""
+    cal, errors = _calendar_errors(sheet.get("calendar"), "calendar")
     if cal is not None:
+        start = sheet["calendar"].get("start_date")
         try:
-            if not cal.valid(parse_date(sheet["calendar"].get("start_date"))):
-                errors.append(f"calendar.start_date: {sheet['calendar'].get('start_date')!r} "
-                              "is not a date of this calendar")
+            day = parse_date(start)
         except ValueError:
-            errors.append(f"calendar.start_date: {sheet['calendar'].get('start_date')!r} is not a Y-MM-DD date")
+            errors.append(f"calendar.start_date: {start!r} is not a Y-MM-DD date")
+        else:
+            if day.year < 0:
+                errors.append(f"calendar.start_date: {start!r} is before year 1")
+            elif not cal.valid(day):
+                errors.append(f"calendar.start_date: {start!r} is not a date of this calendar")
     notes = sheet.get("world_notes") or []
     if len(notes) > limits.notes_max:
         errors.append(f"world_notes: {len(notes)} notes, cap is {limits.notes_max}")
     for i, text in enumerate(notes):
         if len(text) > limits.note_chars:
             errors.append(f"world_notes[{i}]: {len(text)} characters, cap is {limits.note_chars}")
-        if not text.strip() or "\n" in text:
+        if not text.strip() or len(text.splitlines()) > 1:
             errors.append(f"world_notes[{i}]: must be one non-empty line")
     imagined = sheet.get("imagined") or []
+    if imagined and sheet.get("known_world"):
+        errors.append("imagined: must be empty for a known world")
     if len(imagined) > limits.imagined_items:
         errors.append(f"imagined: {len(imagined)} items, cap is {limits.imagined_items}")
     for i, text in enumerate(imagined):
-        if len(text) > limits.canon_line_chars:
-            errors.append(f"imagined[{i}]: {len(text)} characters, cap is {limits.canon_line_chars}")
-        if not text.strip() or "\n" in text:
+        if not text.strip() or len(text.splitlines()) > 1:
             errors.append(f"imagined[{i}]: must be one non-empty line")
     if not str(sheet.get("prolog") or "").strip():
         errors.append("prolog: must not be empty")
     return errors
 
 
-def validate_world_yaml(data: dict, sheet: dict) -> list[str]:
-    errors: list[str] = []
-    if not isinstance(data, dict):
-        return ["world.yaml: must be a mapping"]
-    for key in _WORLD_FIELDS:
-        if key not in data:
-            errors.append(f"world.yaml: missing field '{key}'")
-    if "prolog" in data:
-        errors.append("world.yaml: must not contain the prolog; it lives in chronicle entry 0")
-    for key in ("name", "magic", "magic_notes"):
-        if key in data and data[key] != sheet.get(key):
-            errors.append(f"world.yaml: {key} must equal the confirmed sheet's")
-    start = (sheet.get("calendar") or {}).get("start_date")
-    if "start_date" in data and data["start_date"] != start:
-        errors.append("world.yaml: start_date must equal the confirmed sheet's")
-    if "calendar" in data:
-        want = {k: v for k, v in (sheet.get("calendar") or {}).items() if k != "start_date"}
-        got = data["calendar"]
-        got = {k: v for k, v in got.items() if k != "start_date"} if isinstance(got, dict) else got
-        if got != want:
-            errors.append("world.yaml: calendar must equal the confirmed sheet's")
-    return errors
+def world_yaml(sheet: dict, name: str) -> dict:
+    """The content of `world.yaml`."""
+    calendar = sheet["calendar"]
+    return {"name": name, "known_world": sheet["known_world"], "magic": sheet["magic"],
+            "magic_notes": sheet["magic_notes"], "start_date": calendar["start_date"],
+            "calendar": {k: v for k, v in calendar.items() if k != "start_date"}}
 
 
 def notes_lines(world_notes: list[str]) -> str:

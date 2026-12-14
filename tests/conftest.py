@@ -11,7 +11,7 @@ from tests.fake_repo import FakeRepo
 from tests.repo_builders import Tamper, build_genesis_repo
 
 collect_ignore = [
-    "ui", "test_genesis.py", "test_session.py",
+    "ui", "test_session.py",
 ]
 
 
@@ -90,6 +90,7 @@ def repo_backend(repo_cls, monkeypatch):
     """Code that builds a Repo builds the test's backend. Contract tests choose their own class."""
     monkeypatch.setattr("src.gitops.Repo", repo_cls)
     monkeypatch.setattr("src.worlds.Repo", repo_cls)
+    monkeypatch.setattr("src.genesis.Repo", repo_cls)
     yield
     FakeRepo.reset_all()
 

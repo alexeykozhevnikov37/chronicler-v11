@@ -23,7 +23,7 @@ def test_world_block_order(world):
     b = world_block(world)
     assert b.index("=== world.yaml ===") < b.index("=== knowledge/boundaries.md ===") < b.index(
         "=== knowledge/lands.md ===")
-    assert b.startswith("=== world.yaml ===\nname: Testia\n")
+    assert b.startswith("=== world.yaml ===\nknown_world: false\n") and "Testia\nknown" not in b and "name: Testia" not in b
     assert b.endswith("Karth is a walled city on the river Ael.\n")
 
 

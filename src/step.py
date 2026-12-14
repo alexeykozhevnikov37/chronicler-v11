@@ -47,11 +47,14 @@ class StepResult:
     warning: str = ""   # the step is saved, but something is left for the user to do
 
 
-def check_answer(answer: dict, limits: Limits) -> list[str]:
-    errors = []
-    headline = answer["headline"]
+def check_headline(headline: str, limits: Limits) -> list[str]:
     if not (headline.strip() and len(headline) <= limits.headline_chars) or len(headline.splitlines()) > 1:
-        errors.append(f"headline: must be one line of 1 to {limits.headline_chars} characters")
+        return [f"headline: must be one line of 1 to {limits.headline_chars} characters"]
+    return []
+
+
+def check_answer(answer: dict, limits: Limits) -> list[str]:
+    errors = check_headline(answer["headline"], limits)
     words = len(answer["narrative"].split())
     if not 1 <= words <= limits.narrative_words:
         errors.append(f"narrative: must have 1 to {limits.narrative_words} words, it has {words}")

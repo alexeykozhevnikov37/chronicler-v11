@@ -218,7 +218,7 @@ Every call starts its system prompt with the text for the user's measuring syste
 
 A call with tools (step, Explore, the Genesis world call) is then given:
 
-1. a second system block with `world.yaml` and every knowledge file;
+1. a second system block with `world.yaml` (without the world's name, §8.8) and every knowledge file;
 2. the input, as one message: the call kind; the current date and, for a step, the period; the register (§9); `world_notes.md`; `current.md`; the last two chronicle entries; the user's text (the decree or the question), if any; and, except at Genesis, the history rows the app picked and the labels in use (§5.4).
 
 Prompt cache. A request has three cache breakpoints: the end of the system prompt (lifetime `PROMPT_CACHE_TTL`, one hour); the end of the second system block (the same lifetime; the knowledge base changes little from step to step); and the end of the conversation (five minutes), which moves forward with every request. The second block and the input show the files as they were when the call started. The tools work on the files as they are now: `read_files` returns the current text, and `replace_in_files` matches against it. The prompts tell the model to read a file again before it edits one it has already changed in the call.
@@ -372,7 +372,7 @@ Genesis runs from the New world screen (§13.2). Nothing is written to disk unti
 
    For a known world it writes what it knows of that world at the start date and invents nothing; a copy differs only where the user says. Its final message is `{headline}`.
 7. **Checks.** The app lints everything written, as after a step, with the same revisions. A world call that fails is run once more; a second failure stops Genesis, deletes the new repository and returns the user to the confirmed sheet with the error.
-8. **End.** The app writes chronicle entry 0 from the sheet's prolog, commits, tags `P-0001` and, with a remote, pushes. The World screen opens; its first message is the Genesis message, whose response is the prolog.
+8. **End.** The app writes chronicle entry 0 from the sheet's prolog, commits, tags `P-0001` and, with a remote, pushes. The World screen opens; its first message is the Genesis message, whose response is the prolog. When writing, committing or tagging fails, the new repository is deleted and the user is returned to the confirmed sheet with the error; a Genesis stopped before the tag leaves no repository either. When only the push fails, the world is kept and the user is shown a warning that gives the git error and asks them to push with git before the next action.
 
 ---
 
