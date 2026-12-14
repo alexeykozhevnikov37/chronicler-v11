@@ -531,7 +531,9 @@ The screens of the existing PySide6 application stay: the start menu, Load world
 
 ### 13.4 Messages and the message log
 
-A message is one user action and everything it led to: the user's text, the prompt it created, and its response: notes, the narrative, errors, an Inquiry block with the option chosen, Explore's question and reply, and its state (running, done, failed, abandoned). Messages are kept in `.git/chronicler/messages.jsonl`. No model reads this file. When a world is opened, messages whose prompts are no longer live are dropped. Undo removes the undone prompt's message and every later message.
+A message is one user action and everything it led to: the user's text, the prompt it created, and its response: notes, the narrative, errors, an Inquiry block with the option chosen, Explore's question and reply, and its state (running, done, failed, abandoned). Messages are kept in `.git/chronicler/messages.jsonl`. No model reads this file. When a world is opened, the first message whose prompt is no longer live is dropped with every later one. Undo removes the undone prompt's message and every later message.
+
+A push that failed leaves the message done, with the warning after the response. An action that ends with any other error leaves its message failed with that error; the guard of the next prompt clears what it left in the tree.
 
 ### 13.5 Choice blocks
 

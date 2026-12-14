@@ -11,7 +11,7 @@ from tests.fake_repo import FakeRepo
 from tests.repo_builders import Tamper, build_genesis_repo
 
 collect_ignore = [
-    "ui", "test_session.py",
+    "ui",
 ]
 
 
@@ -91,6 +91,7 @@ def repo_backend(repo_cls, monkeypatch):
     monkeypatch.setattr("src.gitops.Repo", repo_cls)
     monkeypatch.setattr("src.worlds.Repo", repo_cls)
     monkeypatch.setattr("src.genesis.Repo", repo_cls)
+    monkeypatch.setattr("src.session.Repo", repo_cls)
     yield
     FakeRepo.reset_all()
 

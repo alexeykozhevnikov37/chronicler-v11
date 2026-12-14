@@ -1,7 +1,5 @@
-import json
-import re
+import copy
 from dataclasses import replace
-import shutil
 
 import pytest
 
@@ -9,20 +7,85 @@ from src.blocks import Choice
 from src.calendar import Span
 from src.messages import ABANDONED
 from src.runner import Stopped
-from src.session import Rejected, SessionError, WorldSession, status_line
-from tests.repo_builders import build_genesis_repo
-from tests.test_explore import routes
-from tests.fakes import (response, DECREE, Asker, FakeClient, chron_defaults, chron_json, intakes, kind_of, narrating,
-                         preflights, quiet_all, quiet_with, raise_once, scripted_agent)
+from src.session import Rejected, SessionError, Status, WorldSession, status_line
+from src.step import FAILURES
+from src.textio import read_text, write_text
+from tests.fakes import FakeClient, final, response, tool
+from tests.repo_builders import Tamper, build_genesis_repo
+
+NARRATIVE = "Years passed over Karth."
+ONGOING = "Karth: besieged by the League since spring"
+ASK = {"boundary": "b-01", "brief": "Ships sail west. What do they find?",
+       "options": ["An empty ocean.", "A second continent.", "The fleet turns back."]}
+
+
+def use(name, args, id):
+    return response(tool(name, args, id), stop="tool_use")
+
+
+def current_md(date):
+    return f"Current as of {date}.\n\n## Ongoing\n- {ONGOING}\n\n## Karth\nThe garrison counts 900.\n"
+
+
+def step_calls(date="123-01-01"):
+    return [use("write_files", {"files": [{"path": "current.md", "content": current_md(date)}]}, "w1"),
+            final({"headline": "Quiet years", "narrative": NARRATIVE})]
+
+
+def intake(status="accepted", decree=None, notes=(), reason=""):
+    return final({"status": status, "decree": decree,
+                  "notes": [{"text": t, "replaces": r} for t, r in notes], "reason": reason})
+
+
+def inquiry_calls(date="123-01-01"):
+    return [use("ask_user", ASK, "q1"), *step_calls(date)]
+
+
+def explored(reply, *established):
+    return final({"reply": reply, "established": list(established)})
+
+
+def establishing():
+    edit = {"path": "knowledge/lands.md", "old_text": "river Ael.\n", "new_text": "river Ael. It has four gates.\n"}
+    return [use("replace_in_files", {"edits": [edit]}, "e1"), explored("Four.", "Karth has four gates.")]
+
+
+def client(session, responses):
+    # a copy: the conversation replaces what a response wrote with a stub, in place
+    session.app.client = FakeClient(responses if callable(responses) else copy.deepcopy(responses))
+
+
+def types(m):
+    return [p.type for p in m.parts]
 
 
 @pytest.fixture
-def session(tmp_path, world, settings, repo_cls):
-    build_genesis_repo(repo_cls, world, tmp_path, main=settings.worlds_home / "testia",
-                       agent=settings.worlds_home / ".agents" / "testia")
-    s = WorldSession.open(settings, "testia", FakeClient([]), lambda e: None)
+def settings_with_world(tmp_path, world, settings, repo_cls):
+    s = replace(settings, worlds_home=tmp_path / "home")
+    build_genesis_repo(repo_cls, world, tmp_path, main=s.worlds_home / "testia")
+    return s
+
+
+@pytest.fixture
+def client_stub():
+    return FakeClient([])
+
+
+@pytest.fixture
+def events():
+    return []
+
+
+@pytest.fixture
+def session(settings_with_world, client_stub, events):
+    s = WorldSession.open(settings_with_world, "testia", client_stub, events.append)
     yield s
     s.close()
+
+
+@pytest.fixture
+def tamper(session, tmp_path):
+    return Tamper(session.app.repo, tmp_path)
 
 
 def test_status_line():
@@ -32,233 +95,248 @@ def test_status_line():
     assert status_line("Valdoria", "3899-11-07", {"years": 2, "months": 0, "days": 3}) == "Valdoria Year 3899 Month 11 Day 7"
 
 
-def test_genesis_message_and_lock(session, settings):
-    assert session.messages.items[0].kind == "genesis" and session.messages.items[0].state == "done"
-    assert session.messages.items[0].text == "Testia" and session.messages.items[0].prompts == [1]
-    with pytest.raises(SessionError):
-        WorldSession.open(settings, "testia", FakeClient([]), print)
-
-
-def test_observe_message(session):
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("Ten quiet years.")}))
-    m = session.observe(Span(years=10))
-    assert m.text == "Observe: 10 years" and m.state == "done" and m.parts[-1].text == "Ten quiet years.\n"
-    assert any(d["kind"] == "agent" for d in m.debug) and any(d["kind"] == "chronicler" for d in m.debug)
-    st = session.status()
-    assert st.line == "Testia Year 110" and st.can_undo and not st.paused and not st.busy
-
-
-def test_observe_text_shows_chosen_span(session):
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N."),
-        **chron_defaults(), "chronicler:span": lambda kw: [chron_json(
-            {"years": 400, "months": 0, "days": 0, "reason": "quiet times"})]}))
-    seen = []
-    session.app.progress = lambda e: seen.append(session.messages.items[-1].text) if e["kind"] == "span" else None
-    m = session.observe(None)
-    assert seen == ["Observe: 400 years"]   # already changed while the step is running
-    assert m.text == "Observe: 400 years"
-
-
-def test_inquiry_options_never_recorded(session):
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N."),
-        "economy": raise_once("economy"), "chronicler:inquiry_block": lambda kw: [chron_json(
-            {"brief": "Snow fell. Who rules the highlands?", "definitions": ["SECRET-A rules.", "SECRET-B rules."],
-             "does_not_happen": "SECRET-C: nobody."})]}))
-    m = session.observe(Span(years=10))
-    assert m.state == "paused" and m.parts[-1].block["options"][0] == "SECRET-A rules."
-    m = session.answer_inquiry(Choice(1, "The clans rule."))
-    assert m.state == "done" and m.parts[-2].chosen["option"] == 1
-    repo = session.app.repo
-    blob = repo.history_text()
-    assert not any(s in blob for s in ("SECRET-A", "SECRET-B", "SECRET-C"))
-    later = session.app.client.calls[[kind_of(c) for c in session.app.client.calls].index("inquiry_block") + 1:]
-    assert not any("SECRET" in json.dumps(c["messages"], default=vars) for c in later)
-
-
-def test_unclear_answer_keeps_block(session):
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N."), "economy": raise_once("economy")}))
-    session.observe(Span(years=10))
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(),
-        "continuity": preflights("unclear", notes="Say who rules.")}))
-    phases = []
-    session.app.progress = lambda e: phases.append(e) if e.get("kind") == "phase" else None
-    m = session.answer_inquiry(Choice(1, "maybe?"))
-    assert m.state == "paused" and m.parts[-1].block["error"] == "Say who rules." and m.parts[-1].chosen is None
-    assert phases[0]["phase"] == "fate" and phases[-1]["phase"] == "normal"
-
-
-def test_undo_answer_returns_to_pause(session):
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N."), "economy": raise_once("economy")}))
-    session.observe(Span(years=10))
-    session.answer_inquiry(Choice(4, "Nobody claims them."))
-    notice = session.undo()
-    m = session.messages.last()
-    assert m.state == "paused" and m.parts[-1].chosen is None and session.status().paused
-    assert re.fullmatch(r"Undone: the answer to the Inquiry\. The world is back at 100-01-01",
-                        notice.text)
-
-
-def test_undo_pausing_prompt_removes_message(session):
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N."), "economy": raise_once("economy")}))
-    session.observe(Span(years=10))
-    session.undo()
-    assert len(session.messages.items) == 1 and not session.status().paused
-
-
-def test_undo_observe_and_genesis_only(session):
-    with pytest.raises(SessionError):
-        session.undo()
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N.")}))
-    session.observe(Span(years=10))
-    notice = session.undo()
-    assert re.fullmatch(r"Undone: Observe: 10 years\. The world is back at 100-01-01",
-                        notice.text)
-    assert len(session.messages.items) == 1 and not session.status().can_undo
-
-
-def test_stop_during_block_abandons(session, settings):
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(),
-        "continuity": preflights("needs_confirmation"), "chronicler:intake": intakes(DECREE("Tithes end.", "permanent"))}))
-    with pytest.raises(Stopped):
-        session.intervene("Tithes end.", Span(years=1), Asker(raise_=Stopped()))
-    session.close()
-    again = WorldSession.open(settings, "testia", FakeClient([]), print)
+def test_open_creates_the_genesis_message(settings_with_world):
+    local = settings_with_world.worlds_home / "testia" / ".git" / "chronicler"
+    write_text(local / "genesis-debug.json", '[{"kind": "genesis-world"}]')
+    s = WorldSession.open(settings_with_world, "testia", FakeClient([]), lambda e: None)
     try:
-        assert again.messages.last().state == "abandoned" and again.messages.last().parts[0].text == ABANDONED
-        assert again.app.repo.live_prompts() == [1]
-    finally:
-        again.close()
-
-
-def test_rejected_intervention_drops_message(session):
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(),
-        "continuity": preflights("unclear", notes="Which king?"), "chronicler:intake": intakes(DECREE("The king dies.", "instant"))}))
-    r = session.intervene("The king dies.", Span(years=1), Asker())
-    assert r == Rejected("Which king?", "The king dies.") and len(session.messages.items) == 1
-
-
-def test_intervene_block_recorded(session):
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N."),
-        "continuity": preflights("needs_confirmation", "accepted"),
-        "chronicler:intake": intakes(DECREE("Tithes end.", "permanent"), note="Keep it short.")}))
-    m = session.intervene("Tithes end.", None, Asker(Choice(1, "Tithes end in the lowlands.")))
-    assert m.text == "Intervene: 1 year" and m.state == "done"
-    block = next(p for p in m.parts if p.type == "block")
-    assert block.chosen["option"] == 1 and block.prompt == 2 and block.chosen["prompt"] == 2
-    assert [p.type for p in m.parts][-2:] == ["note", "narrative"]
-
-
-def test_explore_message(session):
-    session.app.client = FakeClient(scripted_agent({**chron_defaults(),
-        "chronicler:explore_route": lambda kw: [chron_json({
-            "path": "ask", "question": "", "owners": ["economy"], "answer": ""})],
-        "economy": quiet_with(),
-        "chronicler:explore_answer": lambda kw: [chron_json({"answer": "Karth is a grain kingdom."})]}))
-    m = session.explore("How is trade?", lambda q: "")
-    assert m.kind == "explore" and m.state == "done" and m.parts[-1].text == "Karth is a grain kingdom."
-
-
-def test_answer_failure_keeps_pause_and_retry(session):
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N."), "economy": raise_once("economy")}))
-    session.observe(Span(years=10))
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(),
-        "continuity": lambda files, kw: [response(stop="refusal")]}))
-    m = session.answer_inquiry(Choice(1, "The clans rule."))
-    assert m.state == "paused" and m.parts[-1].block["error"] and m.parts[-1].chosen is None
-    assert not any(p.type == "error" for p in m.parts) and session.status().paused
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N.")}))
-    assert session.answer_inquiry(Choice(1, "The clans rule.")).state == "done"
-
-
-def test_confirm_then_cap_blocks_are_distinct(session):
-    session.app.cfg = replace(session.app.cfg, limits=replace(session.app.cfg.limits, canon_decrees=1))
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N."),
-        "continuity": preflights("needs_confirmation", "accepted"),
-        "chronicler:intake": intakes(DECREE("Tithes end.", "permanent"), DECREE("The council ends tithes.", "permanent"))}))
-    m = session.intervene("Tithes end.", Span(years=1), Asker(Choice(2, "x"), Choice(2, "y")))
-    blocks = [p for p in m.parts if p.type == "block"]
-    assert [p.block["kind"] for p in blocks] == ["confirm", "cap"]
-    assert [p.chosen["option"] for p in blocks] == [2, 2] and blocks[0].chosen["text"] == "x"
-
-
-def test_failures_become_error_parts(session):
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(),
-        "chronicler:span": lambda kw: [response(stop="refusal")]}))
-    m = session.observe(None)
-    assert m.state == "failed" and m.parts[-1].type == "error" and session.app.call_log == []
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **chron_defaults(),
-        "continuity": preflights("declined", notes="Impossible."),
-        "chronicler:intake": intakes(DECREE("The sun dies.", "instant"))}))
-    m = session.intervene("The sun dies.", Span(years=1), Asker())
-    assert m.state == "failed" and m.parts[-1].type == "error" and m.parts[-1].text == "Impossible."
-
-
-def test_explore_question_and_give_up(session):
-    session.app.client = FakeClient(scripted_agent({**chron_defaults(),
-        "chronicler:explore_route": routes({"path": "clarify", "question": "Which Velm?"},
-                                           {"path": "unclear", "answer": "Still unclear."})}))
-    m = session.explore("Velm?", lambda q: "the hold")
-    assert m.state == "done" and [p.type for p in m.parts] == ["question", "text"]
-    assert m.parts[0].text == "Which Velm?" and m.parts[0].reply == "the hold" and m.parts[1].text == "Still unclear."
-
-
-def test_stop_during_explore_question(session, settings):
-    session.app.client = FakeClient(scripted_agent({**chron_defaults(),
-        "chronicler:explore_route": routes({"path": "clarify", "question": "Which Velm?"})}))
-
-    def stop(q):
-        raise Stopped()
-    with pytest.raises(Stopped):
-        session.explore("Velm?", stop)
-    session.close()
-    again = WorldSession.open(settings, "testia", FakeClient([]), print)
-    try:
-        assert again.messages.last().state == "abandoned" and again.messages.last().parts[0].text == ABANDONED
-        assert again.app.repo.live_prompts() == [1]
-    finally:
-        again.close()
-
-
-def test_answer_after_explore_while_paused(session):
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N."), "economy": raise_once("economy")}))
-    paused = session.observe(Span(years=10))
-    assert paused.state == "paused"
-    session.app.client = FakeClient(scripted_agent({**chron_defaults(),
-        "chronicler:explore_route": lambda kw: [chron_json({
-            "path": "ask", "question": "", "owners": ["economy"], "answer": ""})],
-        "economy": quiet_with(),
-        "chronicler:explore_answer": lambda kw: [chron_json({"answer": "Karth is a grain kingdom."})]}))
-    explored = session.explore("How is trade?", lambda q: "")
-    assert session.messages.last() is explored and session.status().paused
-    session.app.client = FakeClient(scripted_agent({**quiet_all(), **narrating("N.")}))
-    m = session.answer_inquiry(Choice(1, "The clans rule."))
-    assert m is paused and m.state == "done" and not session.status().paused
-
-
-def test_genesis_message_carries_the_debug_entries(tmp_path, world, settings, repo_cls):
-    from src.worlds import GENESIS_DEBUG
-    main = settings.worlds_home / "testia"
-    r = repo_cls.init(main, settings.worlds_home / ".agents" / "testia")
-    shutil.copytree(world, main, dirs_exist_ok=True)
-    r.commit_main("genesis")
-    r.tag_prompt(1)
-    (r.local_dir / GENESIS_DEBUG).write_text('[{"kind": "chronicler", "call": "genesis-world"}]', encoding="utf-8")
-    s = WorldSession.open(settings, "testia", FakeClient([]), lambda e: None)
-    try:
-        assert s.messages.items[0].kind == "genesis"
-        assert s.messages.items[0].debug == [{"kind": "chronicler", "call": "genesis-world"}]
+        m, = s.messages.items
+        assert (m.kind, m.text, m.prompts, m.state) == ("genesis", "Testia", [1], "done")
+        assert types(m) == ["narrative"] and m.parts[0].text == "Grain fills the valleys of Testia.\n"
+        assert m.debug == [{"kind": "genesis-world"}]
     finally:
         s.close()
 
 
-def test_set_units_changes_what_the_next_call_gets(session):
+def test_status_shows_date_and_first_seven_ongoing(session):
+    assert session.status().ongoing == [ONGOING]
+    assert session.status() == Status("Testia Year 100", [ONGOING], can_undo=False, busy=False)
+    lines = "".join(f"- Karth: matter {i}\n" for i in range(1, 10))
+    write_text(session.app.world / "current.md", f"Current as of 100-01-01.\n\n## Ongoing\n{lines}")
+    assert session.status().ongoing == [f"Karth: matter {i}" for i in range(1, 8)]
+
+
+def test_observe_message_has_narrative_and_prompt(session, events):
+    client(session, step_calls())
+    m = session.observe(Span(years=23), ask=None)
+    assert (m.kind, m.text, m.prompts, m.state, m.after) == ("observe", "Observe: 23 years", [2], "done", 1)
+    assert types(m) == ["narrative"] and m.parts[0].text == NARRATIVE
+    assert [d["kind"] for d in m.debug] == ["step"] and session.app.call_log == []
+    assert {"kind": "message", "id": m.id} in events
+    st = session.status()
+    assert st.line == "Testia Year 123" and st.can_undo and not st.busy
+
+
+def test_observe_text_shows_the_chosen_span(session):
+    client(session, [final({"years": 23, "months": 0, "days": 0, "reason": "quiet times"}), *step_calls()])
+    seen = []
+    session.app.progress = lambda e: seen.append(session.messages.items[-1].text) if e["kind"] == "span" else None
+    m = session.observe(None, ask=None)
+    assert seen == ["Observe: 23 years"] and m.text == "Observe: 23 years"
+
+
+def test_intervene_notes_come_before_the_narrative(session):
+    client(session, [intake(decree="Karth falls.", notes=[("Dwell on trade.", None)]), *step_calls()])
+    m = session.intervene("Karth falls. Dwell on trade.", Span(years=23), ask=None)
+    assert (m.text, m.state, m.prompts) == ("Intervene: 23 years", "done", [2])
+    assert types(m) == ["note", "narrative"] and m.parts[0].text == "Noted: Dwell on trade."
+    assert [d["kind"] for d in m.debug] == ["intake", "step"]
+
+
+def test_intervene_unclear_returns_rejected_and_leaves_no_message(session, events):
+    client(session, [intake("unclear", reason="Which king?")])
+    r = session.intervene("The king.", Span(years=1), ask=None)
+    assert r == Rejected("Which king?", "The king.")
+    assert len(session.messages.items) == 1 and session.app.call_log == []
+    assert events[-1] == {"kind": "message", "id": 2}
+
+
+def test_declined_and_failed_steps_end_as_failed_with_one_error_part(session):
+    client(session, [intake("declined", reason="No magic exists here.")])
+    m = session.intervene("A wizard rises.", Span(years=1), ask=None)
+    assert m.state == "failed" and types(m) == ["error"] and m.parts[0].text == "No magic exists here."
+    client(session, [response(stop="refusal"), response(stop="refusal")])
+    m = session.observe(Span(years=23), ask=None)        # StepError
+    assert m.state == "failed" and types(m) == ["error"] and m.parts[0].text == FAILURES["refusal"]
+    client(session, [response(stop="refusal"), response(stop="refusal")])
+    m = session.observe(None, ask=None)                  # CallFailed of the span choice
+    assert m.state == "failed" and types(m) == ["error"] and m.parts[0].text == FAILURES["refusal"]
+    assert m.prompts == [] and session.app.repo.live_prompts() == [1] and not session.status().busy
+
+
+def test_inquiry_block_is_recorded_with_the_choice(session):
+    client(session, inquiry_calls())
+    seen = []
+
+    def ask(block):
+        seen.append((types(session.messages.items[-1]), session.status().busy))
+        return Choice(3, block.options[1])
+
+    m = session.observe(Span(years=23), ask=ask)
+    assert seen == [(["block"], True)] and m.state == "done" and types(m) == ["block", "narrative"]
+    block = m.parts[0]
+    assert block.block["boundary"] == "b-01" and block.block["options"] == ASK["options"]
+    assert block.chosen == {"option": 3, "text": "A second continent."}
+
+
+def test_empty_own_text_asks_the_block_again_with_an_error(session):
+    client(session, inquiry_calls())
+    errors = []
+    answers = [Choice(1, "  "), Choice(1, "Nothing but mist.")]
+
+    def ask(block):
+        errors.append(block.error)
+        return answers.pop(0)
+
+    m = session.observe(Span(years=23), ask=ask)
+    assert errors[0] == "" and errors[1] and len(errors) == 2
+    assert types(m) == ["block", "narrative"] and m.parts[0].block["error"] == ""
+    assert m.parts[0].chosen == {"option": 1, "text": "Nothing but mist."}
+
+
+def test_explore_without_change_takes_no_prompt_and_with_change_takes_one(session):
+    client(session, [explored("Karth is a walled city.")])
+    m = session.explore("What is Karth?", ask_question=None)
+    assert (m.kind, m.text, m.prompts, m.state) == ("explore", "What is Karth?", [], "done")
+    assert types(m) == ["text"] and m.parts[0].text == "Karth is a walled city." and m.parts[0].prompt is None
+    client(session, establishing())
+    m = session.explore("How many gates?", ask_question=None)
+    assert m.prompts == [2] and types(m) == ["text"] and m.parts[0].prompt == 2
+    assert m.parts[0].text == "Four.\n\nNewly established:\n- Karth has four gates."
+
+
+def test_explore_question_and_reply_are_recorded(session):
+    client(session, [use("clarify", {"question": "Which Karth?"}, "c1"), explored("The city.")])
+    m = session.explore("Karth?", ask_question=lambda q: "the city")
+    assert types(m) == ["question", "text"] and m.parts[0].text == "Which Karth?" and m.parts[0].reply == "the city"
+
+
+@pytest.mark.parametrize("text", ["", "  \n "])
+def test_empty_question_starts_no_call(session, text):
+    with pytest.raises(SessionError):
+        session.explore(text, ask_question=None)
+    assert session.app.client.calls == [] and len(session.messages.items) == 1
+
+
+def test_step_that_cannot_be_pushed_is_done_with_a_warning(session, tamper):
+    responses = step_calls()
+
+    def respond(kwargs):
+        tamper.break_remote()
+        return responses.pop(0)
+
+    client(session, respond)
+    m = session.observe(Span(years=23), ask=None)
+    assert m.state == "done" and m.prompts == [2] and types(m) == ["narrative", "error"]
+    assert "could not be pushed" in m.parts[-1].text
+
+
+def test_explore_that_cannot_be_pushed_is_done_with_a_warning(session, tamper):
+    responses = establishing()
+
+    def respond(kwargs):
+        tamper.break_remote()
+        return responses.pop(0)
+
+    client(session, respond)
+    m = session.explore("How many gates?", ask_question=None)
+    assert m.state == "done" and m.prompts == [2] and types(m) == ["text", "error"]
+    assert "could not be pushed" in m.parts[-1].text
+
+
+def test_unexpected_error_fails_the_message_and_the_next_action_recovers(session):
+    client(session, [step_calls()[0], use("ask_user", ASK, "q1")])
+
+    def ask(block):
+        raise RuntimeError("the window is gone")
+
+    m = session.observe(Span(years=23), ask=ask)
+    assert m.state == "failed" and types(m) == ["block", "error"] and "the window is gone" in m.parts[-1].text
+    assert not session.status().busy and session.app.call_log == []
+    client(session, step_calls())
+    assert session.observe(Span(years=23), ask=None).state == "done"
+    assert session.app.repo.live_prompts() == [1, 2] and session.app.repo.is_clean()
+
+
+def test_undo_removes_the_message_and_reports(session):
+    client(session, step_calls())
+    session.observe(Span(years=23), ask=None)
+    assert session.undo().text == "Undone: Observe: 23 years. The world is back at 100-01-01" and len(session.messages.items) == 1
+    assert session.app.repo.live_prompts() == [1] and not session.status().can_undo
+
+
+def test_undo_of_an_explore_that_established_a_detail(session):
+    client(session, establishing())
+    session.explore("How many gates?", ask_question=None)
+    assert session.status().can_undo
+    assert session.undo().text == "Undone: How many gates?. The world is back at 100-01-01"
+    assert len(session.messages.items) == 1
+    assert "four gates" not in read_text(session.app.world / "knowledge" / "lands.md")
+
+
+def test_undo_with_only_genesis_raises(session):
+    with pytest.raises(SessionError):
+        session.undo()
+
+
+def test_foreign_commit_blocks_the_action_and_names_it(session, tamper):
+    sha = tamper.add_foreign_commit("notes.txt", "by hand\n")
+    m = session.observe(Span(years=23), ask=None)
+    assert m.state == "failed" and types(m) == ["error"] and sha[:7] in m.parts[0].text
+    assert session.app.client.calls == []
+
+
+def test_closed_while_an_inquiry_waits(settings_with_world, client_stub):
+    first = WorldSession.open(settings_with_world, "testia", client_stub, lambda e: None)
+    client(first, [step_calls()[0], use("ask_user", ASK, "q1")])
+
+    def ask(block):
+        raise Stopped()
+
+    with pytest.raises(Stopped):
+        first.observe(Span(years=23), ask=ask)
+    assert first.app.repo.changed_paths("P-0001") == ["current.md"]
+    first.close()
+    reopened = WorldSession.open(settings_with_world, "testia", FakeClient([]), lambda e: None)
+    try:
+        m = reopened.messages.items[-1]
+        assert m.state == "abandoned" and [p.text for p in m.parts] == [ABANDONED]
+        assert reopened.app.repo.changed_paths("P-0001") == [] and reopened.status().line.endswith("Year 100")
+    finally:
+        reopened.close()
+
+
+def test_second_open_of_a_locked_world_fails(settings_with_world):
+    first = WorldSession.open(settings_with_world, "testia", FakeClient([]), lambda e: None)
+    try:
+        with pytest.raises(SessionError):
+            WorldSession.open(settings_with_world, "testia", FakeClient([]), lambda e: None)
+    finally:
+        first.close()
+    WorldSession.open(settings_with_world, "testia", FakeClient([]), lambda e: None).close()
+
+
+def test_blocked_guard_stops_open(settings_with_world, repo_cls):
+    repo = repo_cls(settings_with_world.worlds_home / "testia")
+    Tamper(repo, settings_with_world.worlds_home.parent).add_foreign_commit("notes.txt", "by hand\n")
+    with pytest.raises(SessionError, match="not made by the Chronicler"):
+        WorldSession.open(settings_with_world, "testia", FakeClient([]), lambda e: None)
+
+
+def test_check_span_counts_months_with_the_calendar(session):
+    assert session.check_span(Span(years=23)) is None
+    assert session.check_span(Span()) is not None
+    assert session.check_span(Span(months=12_000_000)) is None
+    assert session.check_span(Span(months=12_000_001)) is not None
+
+
+def test_set_units_and_register_change_what_the_next_call_gets(session):
     assert session.app.cfg.units == "SI"
     session.set_units("US")
-    assert session.app.cfg.units == "US" and session.app.env.units == "US"
+    session.set_register(80)
+    assert (session.app.env.units, session.app.cfg.register) == ("US", 80)
 
 
-def test_set_tone_changes_what_the_next_call_gets(session):
-    assert (session.app.cfg.tone, session.app.env.tone) == ("all-round", "all-round")
-    session.set_tone("other", "Dry and grim")
-    assert (session.app.env.tone, session.app.env.tone_note) == ("other", "Dry and grim")
-    assert session.app.env.tone_dir == session.app.cfg.tone_dir
+def test_stop_sets_the_flag(session):
+    session.stop()
+    assert session.app.stop.is_set()

@@ -1,4 +1,4 @@
-"""The message log of the Chronicle panel (v10 §17.4): JSON lines in .git/chronicler/messages.jsonl."""
+"""The message log of the Chronicle panel (§13.4): JSON lines in .git/chronicler/messages.jsonl."""
 import json
 import os
 from dataclasses import asdict, dataclass, field
@@ -15,7 +15,7 @@ class Part:
     prompt: int | None = None
     text: str = ""
     block: dict | None = None  # a ChoiceBlock.to_dict()
-    chosen: dict | None = None  # {"option", "text", "prompt"}
+    chosen: dict | None = None  # {"option", "text"}
     reply: str | None = None  # the answer to a question part
 
 
@@ -26,7 +26,7 @@ class Message:
     text: str
     prompts: list[int] = field(default_factory=list)
     after: int | None = None  # the highest live prompt when it started
-    state: str = "running"  # running, done, failed, paused, abandoned
+    state: str = "running"  # running, done, failed, abandoned
     parts: list[Part] = field(default_factory=list)
     debug: list[dict] = field(default_factory=list)
 
@@ -69,6 +69,7 @@ class MessageLog:
         return self.items[-1] if self.items else None
 
     def prune(self, live: list[int]) -> None:
+        """Drop the first message whose prompt is no longer live and every later one."""
         alive = set(live)
         for index, m in enumerate(self.items):
             if m.prompts:
@@ -80,17 +81,6 @@ class MessageLog:
             if gone:
                 del self.items[index:]
                 break
-        for m in self.items:
-            m.prompts = [p for p in m.prompts if p in alive]
-            m.parts = [p for p in m.parts if p.prompt is None or p.prompt in alive]
-            for part in m.parts:
-                if part.chosen is not None and part.chosen.get("prompt") not in alive:
-                    part.chosen = None
-            # Only Inquiry blocks survive a restart (§17.7); others wait on a live worker.
-            if m.state != "running" and any(
-                    p.type == "block" and p.chosen is None and (p.block or {}).get("kind") == "inquiry"
-                    for p in m.parts):
-                m.state = "paused"
         self.save()
 
     def abandon_running(self) -> None:
