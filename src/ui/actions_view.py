@@ -1,4 +1,4 @@
-"""The Next actions block, the span input, the question and the choice block widgets (v10 §17.3, §17.5)."""
+"""The Next actions block, the span input, the question and the choice block widgets (§13.3, §13.5)."""
 from PySide6.QtCore import QEvent, QObject, Qt, Signal
 from PySide6.QtGui import QIntValidator
 from PySide6.QtWidgets import (QApplication, QButtonGroup, QHBoxLayout, QLabel, QLineEdit, QMessageBox, QPlainTextEdit, QSizePolicy,
@@ -396,8 +396,9 @@ class NextActions(QWidget):
             self.run_observe(span)
 
     def run_observe(self, span: Span | None) -> None:
+        ask = self.world_view.runner.ask
         self._reset()
-        self.world_view.run_action("observe", lambda: self.session.observe(span), span)
+        self.world_view.run_action("observe", lambda: self.session.observe(span, ask), span)
 
     def run_intervene(self, text: str, span: Span | None) -> None:
         ask = self.world_view.runner.ask
@@ -434,8 +435,4 @@ class NextActions(QWidget):
         self.stack.setCurrentIndex(INTERVENE)
 
     def refresh(self) -> None:
-        status = self.session.status()
-        for b in (self.observe_button, self.intervene_button):
-            b.setEnabled(not status.paused)
-        self.explore_button.setEnabled(True)
-        self.undo_button.setEnabled(status.can_undo)
+        self.undo_button.setEnabled(self.session.status().can_undo)

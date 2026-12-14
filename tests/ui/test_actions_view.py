@@ -39,11 +39,12 @@ def test_intervene_flow_and_rejection(qtbot, actions, fake_session):
     assert fake_session.calls[0][:3] == ("intervene", "The king dies.", None)
 
 
-def test_choice_block_validation(qtbot):
-    w = ChoiceBlockWidget(ChoiceBlock("inquiry", "Who rules?", ["A.", "B.", "C."], [], "Say who rules."))
+def test_inquiry_block_has_own_text_and_three_options_and_refuses_empty_own_text(qtbot):
+    w = ChoiceBlockWidget(ChoiceBlock("Who rules?", ["A.", "B.", "C."], "b-01", error="Say who rules."))
     qtbot.addWidget(w)
     got = []
     w.chosen.connect(got.append)
+    assert len(w.option_buttons) == 4 and w.own_edit.text() == ""
     assert w.error_label.text() == "Say who rules." and [b.text() for b in w.option_buttons[1:]] == ["A.", "B.", "C."]
     w.option_buttons[0].click(); w.proceed_button.click()
     assert got == [] and w.error_label.text() == "Write your answer, or pick another option."
@@ -52,7 +53,7 @@ def test_choice_block_validation(qtbot):
 
 
 def test_choice_block_long_option_wraps(qtbot):
-    w = ChoiceBlockWidget(ChoiceBlock("inquiry", "Who rules?", ["Word " * 80, "B.", "C."]))
+    w = ChoiceBlockWidget(ChoiceBlock("Who rules?", ["Word " * 80, "B.", "C."], "b-01"))
     qtbot.addWidget(w)
     w.resize(400, 300); w.show()
     qtbot.waitExposed(w)
@@ -62,7 +63,7 @@ def test_choice_block_long_option_wraps(qtbot):
 
 
 def test_choice_block_read_only(qtbot):
-    w = ChoiceBlockWidget(ChoiceBlock("inquiry", "Who rules?", ["A.", "B.", "C."]))
+    w = ChoiceBlockWidget(ChoiceBlock("Who rules?", ["A.", "B.", "C."], "b-01"))
     qtbot.addWidget(w)
     w.read_only({"option": 1, "text": "Me."})
     assert w.option_buttons[0].isChecked() and w.own_edit.text() == "Me." and not w.proceed_button.isEnabled()
@@ -77,18 +78,11 @@ def test_undo_dialog(qtbot, actions, fake_session, monkeypatch):
 
 def test_undo_yes_shows_notice(qtbot, world_view, actions, fake_session, monkeypatch):
     monkeypatch.setattr(QMessageBox, "question", lambda *a, **k: QMessageBox.Yes)
-    fake_session.status_value = Status("V Year 1", [], False, True, False)
+    fake_session.status_value = Status("V Year 1", [], True, False)
     actions.refresh()
     actions.undo_button.click()
     qtbot.waitUntil(lambda: world_view.notice_label.text() == "Undone.")
     assert fake_session.calls == [("undo",)]
-
-
-def test_paused_allows_only_explore_and_undo(qtbot, actions, fake_session):
-    fake_session.status_value = Status("V Year 1", [], True, True, False)
-    actions.refresh()
-    assert not actions.observe_button.isEnabled() and not actions.intervene_button.isEnabled()
-    assert actions.explore_button.isEnabled() and actions.undo_button.isEnabled()
 
 
 def test_explore_question_routed_to_answer(qtbot, world_view, actions, fake_session):
@@ -108,7 +102,7 @@ def test_explore_question_routed_to_answer(qtbot, world_view, actions, fake_sess
 def test_choice_block_asked_routed(qtbot, world_view, window, fake_session):
     got = []
     fake_session.messages.items[-1].state = "running"
-    window.runner.start(lambda: got.append(window.runner.ask(ChoiceBlock("confirm", "Sure?", ["A.", "B.", "C."]))))
+    window.runner.start(lambda: got.append(window.runner.ask(ChoiceBlock("Sure?", ["A.", "B.", "C."], "b-01"))))
     qtbot.waitUntil(lambda: world_view.block_widget is not None)
     world_view.block_widget.option_buttons[1].click()
     world_view.block_widget.proceed_button.click()
@@ -136,32 +130,6 @@ def test_pending_question_stays_visible_after_rerender(qtbot, world_view, window
     assert world_view.question_widget.isVisible()
     world_view.question_widget.answer_edit.setPlainText("a")
     world_view.question_widget.send_button.click()
-
-
-def test_paused_block_answers_inquiry(qtbot, world_view, fake_session):
-    from src.messages import Part
-    m = fake_session.messages.items[-1]
-    m.state = "paused"
-    m.parts.append(Part("block", None, block=ChoiceBlock("inquiry", "Who?", ["A.", "B.", "C."]).to_dict()))
-    fake_session.status_value = Status("V Year 1", [], True, True, False)
-    world_view.refresh()
-    w = world_view.block_widget
-    w.option_buttons[1].click()
-    w.proceed_button.click()
-    qtbot.waitUntil(lambda: ("answer_inquiry", Choice(2, "A.")) in fake_session.calls)
-
-
-def test_paused_block_disappears_while_the_answer_is_processed(qtbot, world_view, fake_session):
-    from src.messages import Part
-    m = fake_session.messages.items[-1]
-    m.state = "paused"
-    m.parts.append(Part("block", None, block=ChoiceBlock("inquiry", "Who?", ["A.", "B.", "C."], "Old error.").to_dict()))
-    fake_session.status_value = Status("V Year 1", [], True, True, False)
-    world_view.refresh()
-    w = world_view.block_widget
-    w.option_buttons[1].click()
-    w.proceed_button.click()
-    assert world_view.message_view.open_block() is None
 
 
 def test_intervene_text_cleared_after_success(qtbot, world_view, actions, fake_session):
@@ -261,13 +229,6 @@ def test_action_buttons_are_one_row_of_four(qtbot, window, actions):
     assert not hasattr(actions, "radios")
 
 
-def test_buttons_disabled_while_paused(qtbot, actions, fake_session):
-    fake_session.status_value = Status("X", [], True, False, False)
-    actions.refresh()
-    assert not actions.observe_button.isEnabled() and not actions.intervene_button.isEnabled()
-    assert actions.explore_button.isEnabled() and not actions.undo_button.isEnabled()
-
-
 def test_leaving_without_a_zero_to_take_back_changes_nothing(qtbot):
     s, other = _span_with_neighbour(qtbot)
     seen = []
@@ -284,3 +245,26 @@ def test_fields_collapse_when_the_typed_digits_are_deleted_and_the_user_leaves(q
     s.years_edit.clear()
     s._focus_changed(s.years_edit, other)
     assert not s.months_edit.isVisible() and not s.days_edit.isVisible() and s.span() is None
+
+
+def test_proceed_reads_let_the_chronicler_decide_until_years_is_clicked(qtbot, actions):
+    actions.observe_button.click()
+    assert actions.proceed_button.text() == "Let the Chronicler decide"
+    qtbot.mouseClick(actions.span_input.years_edit, Qt.LeftButton)
+    assert actions.proceed_button.text() == "Proceed"
+
+
+def test_explore_with_empty_text_does_not_start(qtbot, world_view, actions, fake_session):
+    actions.explore_button.click()
+    actions.explore_edit.setPlainText("  \n ")
+    assert not actions.explore_proceed.isEnabled()
+    actions.explore_proceed.click()
+    assert fake_session.calls == [] and not world_view.runner.busy
+
+
+def test_observe_hands_the_session_the_runners_ask(qtbot, world_view, actions, fake_session):
+    seen = []
+    fake_session.observe = lambda span, ask: seen.append((span, ask)) or fake_session.messages.last()
+    actions.run_observe(None)
+    qtbot.waitUntil(lambda: not world_view._acting)
+    assert seen == [(None, world_view.runner.ask)]

@@ -1,4 +1,4 @@
-"""The debug view of a message (v10 §17.6): its calls, timings, file lists and app moves, as the world log shows them."""
+"""The debug view of a message (§13.6): every call of its action, with the lines of the world log."""
 import logging
 
 from PySide6.QtGui import QFontDatabase
@@ -11,12 +11,13 @@ DEBUG_HEIGHT = 800
 
 
 def debug_lines(debug: list[dict]) -> list[str]:
-    """The text lines of the message's debug entries: the lines of the world log, each led by the start time and level."""
+    """The text lines of the message's calls: for each a head line with its start and the seconds it waited on the
+    model, then its lines of the world log, each led by the level."""
     out = []
     for e in debug:
-        started = str(e.get("started") or "")
-        for level, text in call_lines(e):
-            out.append(f"{started} {logging.getLevelName(level)} {text}".lstrip())
+        out.append(f"{e.get('kind')} started={e.get('started') or ''} "
+                   f"model_seconds={float(e.get('model_seconds') or 0):.1f}")
+        out += [f"{logging.getLevelName(level)} {text}" for level, text in call_lines(e)]
     return out
 
 

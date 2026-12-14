@@ -4,7 +4,7 @@ import threading
 from src.genesis import Sheet
 
 SHEET = {
-    "name": "Valdoria", "magic": "low", "magic_notes": "Rare wells of light.",
+    "known_world": False, "magic": "low", "magic_notes": "Rare wells of light.",
     "prolog": "Grain fills the valleys of Valdoria.",
     "world_notes": ["Keep the tone gentle.", "Few wars."],
     "imagined": ["The Reach has three river-kingdoms.", "Salt is traded by weight."],
@@ -23,7 +23,8 @@ class FakeFlow:
         self.block: threading.Event | None = None
         self.confirm_error: Exception | None = None
         self.units = "SI"
-        self.tone = ("all-round", "")
+        self.register = 50
+        self.warning = ""   # set by a test: the push of confirm() failed
 
     def _next(self):
         if self.block is not None:
@@ -45,9 +46,9 @@ class FakeFlow:
         self.units = units
         self.calls.append(("set_units", units))
 
-    def set_tone(self, tone, note=""):
-        self.tone = (tone, note)
-        self.calls.append(("set_tone", tone, note))
+    def set_register(self, value):
+        self.register = value
+        self.calls.append(("set_register", value))
 
     def deny(self, changes, premise=None):
         self.calls.append(("deny", changes, premise))

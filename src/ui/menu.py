@@ -1,9 +1,9 @@
-"""The menu overlay of the Genesis and World screens (v10 §17.8): To main menu, Settings, Exit."""
+"""The menu overlay of the Genesis and World screens (§13.8): To main menu, Settings, Exit."""
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QLineEdit, QPushButton, QStackedWidget,
+from PySide6.QtWidgets import (QComboBox, QFrame, QHBoxLayout, QLabel, QPushButton, QSlider, QStackedWidget,
                                QVBoxLayout, QWidget)
 
-from src.prefs import TONES, UNITS
+from src.prefs import UNITS
 
 MENU_BUTTON = "☰"
 MENU_SIDE = 32
@@ -51,18 +51,24 @@ class MenuOverlay(QFrame):
         self.units_label = QLabel("Metric system")
         self.units_combo = QComboBox()
         self.units_combo.addItems(UNITS_ITEMS)
-        self.tone_label = QLabel("Tone")
-        self.tone_combo = QComboBox()
-        self.tone_combo.addItems(TONES)
-        self.tone_note_edit = QLineEdit()
-        self.tone_note_edit.setPlaceholderText("Describe the tone in one line")
-        self.tone_note_edit.setMaxLength(window.settings.limits.note_chars)
+        limits = window.settings.limits
+        self.realistic_label = QLabel("Realistic")
+        self.register_slider = QSlider(Qt.Horizontal)
+        self.register_slider.setRange(limits.register_min, limits.register_max)
+        self.register_slider.setSingleStep(limits.register_step)
+        self.register_slider.setPageStep(limits.register_step)
+        self.register_slider.setMinimumWidth(limits.button_width)
+        self.mythic_label = QLabel("Mythic")
+        register_row = QHBoxLayout()
+        for w in (self.realistic_label, self.register_slider, self.mythic_label):
+            register_row.addWidget(w)
         self.back_button = QPushButton("Back")
         settings_page = QWidget()
         form = QVBoxLayout(settings_page)
-        for w in (self.units_label, self.units_combo, self.tone_label, self.tone_combo, self.tone_note_edit,
-                  self.back_button):
-            form.addWidget(w)
+        form.addWidget(self.units_label)
+        form.addWidget(self.units_combo)
+        form.addLayout(register_row)
+        form.addWidget(self.back_button)
 
         self.pages = QStackedWidget()
         self.pages.addWidget(main_page)
@@ -85,23 +91,25 @@ class MenuOverlay(QFrame):
         self.back_button.clicked.connect(lambda: self.pages.setCurrentIndex(0))
         self.close_button.clicked.connect(self.hide)
         self.units_combo.currentTextChanged.connect(lambda units: window.set_units(units))
-        self.tone_combo.currentTextChanged.connect(self._tone_changed)
-        self.tone_note_edit.editingFinished.connect(self._tone_changed)
+        self.register_slider.valueChanged.connect(self._register_changed)
         self.hide()
 
-    def _tone_changed(self) -> None:
-        tone = self.tone_combo.currentText()
-        self.tone_note_edit.setVisible(tone == "other")
-        self.main_window.set_tone(tone, self.tone_note_edit.text())
+    def _register_changed(self, value: int) -> None:
+        """The slider takes any number while it is dragged; only its steps are kept."""
+        limits = self.main_window.settings.limits
+        steps = round((value - limits.register_min) / limits.register_step)
+        snapped = limits.register_min + steps * limits.register_step
+        if snapped != value:
+            self.register_slider.setValue(snapped)   # comes back here with the step
+            return
+        self.main_window.set_register(value)
 
-    def open(self, units: str, tone: str, tone_note: str) -> None:
-        for w in (self.units_combo, self.tone_combo, self.tone_note_edit):
+    def open(self, units: str, register: int) -> None:
+        for w in (self.units_combo, self.register_slider):
             w.blockSignals(True)
         self.units_combo.setCurrentText(units)
-        self.tone_combo.setCurrentText(tone)
-        self.tone_note_edit.setText(tone_note)
-        self.tone_note_edit.setVisible(tone == "other")
-        for w in (self.units_combo, self.tone_combo, self.tone_note_edit):
+        self.register_slider.setValue(register)
+        for w in (self.units_combo, self.register_slider):
             w.blockSignals(False)
         self.pages.setCurrentIndex(0)
         self.fit()

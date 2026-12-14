@@ -1,8 +1,11 @@
 import threading
+from dataclasses import replace
 
+import pytest
 from PySide6.QtGui import QCloseEvent
 from PySide6.QtWidgets import QApplication, QMessageBox
 
+from src.gitops import GitError
 from src.session import SessionError
 from src.ui.app import MainWindow
 from src.ui.runner import Runner
@@ -50,23 +53,40 @@ def test_load_world_scrolls_and_font(qtbot, settings, monkeypatch, many_worlds):
     assert QApplication.instance().font().family() == "Verdana" or "Verdana" in QApplication.instance().styleSheet()
 
 
-def test_load_world_opens_and_shows_errors(qtbot, settings, monkeypatch, many_worlds):
+@pytest.mark.parametrize("error, shown", [
+    (SessionError("Commits the Chronicler did not make: abc1234"), "Commits the Chronicler did not make: abc1234"),
+    (GitError("git fetch: no route"), "The world could not be opened: git fetch: no route")])
+def test_load_world_row_shows_blocked_reason_and_stays(qtbot, settings, monkeypatch, many_worlds, error, shown):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
     opened = []
 
     def factory(s, wid, client, progress):
         opened.append(wid)
         if len(opened) == 1:
-            raise SessionError("locked by another process")
+            raise error
         return FakeSession()
 
     w = MainWindow(settings, lambda: "client", session_factory=factory); qtbot.addWidget(w)
     w.start.load_button.click()
+    first = w.load.list.item(0).text()
     w.load.list.itemActivated.emit(w.load.list.item(0))
-    assert "locked" in w.load.error.text() and w.load.list.count() == 7
+    assert w.load.list.item(0).text() == f"{first}\n{shown}" and w.load.list.count() == 7
     assert w.stack.currentWidget() is w.load
+    assert shown not in w.load.list.item(1).text()
     w.load.list.itemActivated.emit(w.load.list.item(0))
     assert len(opened) == 2 and w.stack.currentWidget() is w.world_view
+
+
+def test_load_world_lists_a_locked_world_with_its_reason(qtbot, settings, monkeypatch, many_worlds, repo_cls):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "x")
+    w = MainWindow(settings, lambda: None); qtbot.addWidget(w)
+    with repo_cls(settings.worlds_home / "world-3").lock():
+        w.start.load_button.click()
+        row = w.load.ids.index("world-3")
+        assert "locked by another Chronicler process" in w.load.list.item(row).text()
+        w.load.list.itemActivated.emit(w.load.list.item(row))   # the real session refuses it
+        assert "lock file" in w.load.list.item(row).text()
+        assert w.stack.currentWidget() is w.load and w.load.list.count() == 7
 
 
 def test_close_while_busy_asks(qtbot, settings, monkeypatch):
@@ -118,7 +138,6 @@ def test_runner_failure_is_logged(qtbot, tmp_path):
 
 
 def test_user_steps_are_logged(qtbot, settings, tmp_path, monkeypatch):
-    from dataclasses import replace
     from src.logs import close_logging
     import src.ui.app as app_module
     monkeypatch.setattr(app_module, "save_units", lambda *a: None)
@@ -137,7 +156,6 @@ def test_user_steps_are_logged(qtbot, settings, tmp_path, monkeypatch):
 
 
 def test_loading_a_world_writes_its_log_under_its_id(qtbot, window, many_worlds, tmp_path):
-    from dataclasses import replace
     from src.logs import close_logging
     window.settings = replace(window.settings, logs_dir=tmp_path / "L")
     try:
@@ -146,5 +164,17 @@ def test_loading_a_world_writes_its_log_under_its_id(qtbot, window, many_worlds,
         assert (tmp_path / "L" / window.load.ids[0] / "chronicler.log").is_file()
         window.show_start()
         assert (tmp_path / "L" / "chronicler.log").is_file()
+    finally:
+        close_logging()
+
+
+def test_missing_prompt_file_stops_the_start(tmp_path, monkeypatch, settings):
+    import src.ui.app as app_module
+    from src.logs import close_logging
+    empty = replace(settings, prompts_dir=tmp_path / "no-prompts", logs_dir=tmp_path / "L")
+    monkeypatch.setattr(app_module, "load_settings", lambda: empty)
+    try:
+        with pytest.raises(FileNotFoundError, match="Chronicler-step-prompt.md"):
+            app_module.main()
     finally:
         close_logging()

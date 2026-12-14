@@ -1,4 +1,4 @@
-"""The desktop application: main window, start menu, Load world (v10 §17.1, §17.2)."""
+"""The desktop application: main window, start menu, Load world (§13.1, §13.2)."""
 import logging
 import os
 import sys
@@ -8,14 +8,14 @@ from pathlib import Path
 
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import (QApplication, QLabel, QListWidget, QListWidgetItem, QMainWindow,
+from PySide6.QtWidgets import (QApplication, QLabel, QListView, QListWidget, QListWidgetItem, QMainWindow,
                                QMessageBox, QPushButton, QStackedWidget, QVBoxLayout, QWidget)
 
 from src.config import Settings, load_settings
 from src.genesis import GenesisFlow
 from src.logs import setup_logging
-from src.prefs import clean_tone_note, prefs_path, save_tone, save_units
-from src.prompts import verify_prompts, verify_tones
+from src.prefs import prefs_path, save_register, save_units
+from src.prompts import verify_prompts
 from src.runner import make_client
 from src.session import SessionError, WorldSession
 from src.ui.genesis_view import GenesisView
@@ -60,40 +60,54 @@ class LoadWorld(QWidget):
         super().__init__()
         self.main_window = window
         self.list = QListWidget()
-        self.error = QLabel("")
-        self.error.setWordWrap(True)
+        self.list.setWordWrap(True)   # a row also holds the reason why its world cannot be opened
+        self.list.setTextElideMode(Qt.ElideNone)
+        self.list.setResizeMode(QListView.Adjust)
+        self.list.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.back_button = QPushButton("Back")
         layout = QVBoxLayout(self)
         layout.addWidget(self.list)
-        layout.addWidget(self.error)
         layout.addWidget(self.back_button)
         layout.addStretch()
         self.ids: list[str] = []
+        self._rows: list[str] = []
         self.list.itemActivated.connect(self._open)
         self.back_button.clicked.connect(window.show_start)
 
     def refresh(self) -> None:
-        self.error.setText("")
         self.list.clear()
         settings = self.main_window.settings
         entries = list_worlds(settings)
         self.ids = [e.id for e in entries]
-        for e in entries:
-            self.list.addItem(QListWidgetItem(f"{e.name} — {e.date} (changed {e.changed})"))
+        self._rows = [f"{e.name} — {e.date} (changed {e.changed})" for e in entries]
+        for row in self._rows:
+            self.list.addItem(QListWidgetItem(row))
         if entries:
             rows = settings.limits.load_rows
             self.list.setMaximumHeight(self.list.sizeHintForRow(0) * rows + 2 * self.list.frameWidth() + 1)
+        for row, e in enumerate(entries):
+            if e.blocked:
+                self._show_reason(row, e.blocked)
+
+    def _show_reason(self, row: int, reason: str) -> None:
+        self.list.item(row).setText(f"{self._rows[row]}\n{reason}")
 
     def _open(self, item: QListWidgetItem) -> None:
-        self.error.setText("")
-        wid = self.ids[self.list.row(item)]
+        row = self.list.row(item)
+        item.setText(self._rows[row])
+        wid = self.ids[row]
         w = self.main_window
         w.select_log(wid)
         logger.info("Load world: '%s'", wid)
         try:
             session = w.session_factory(w.settings, wid, w.client_factory(), w.runner.emit_progress)
         except SessionError as e:
-            self.error.setText(str(e))
+            logger.warning("the world '%s' was not opened: %s", wid, e)
+            self._show_reason(row, str(e))
+            return
+        except Exception as e:   # a git or file error of the guard or of the world's files
+            logger.exception("the world '%s' was not opened", wid)
+            self._show_reason(row, f"The world could not be opened: {e}")
             return
         w.open_world(session)
 
@@ -128,7 +142,7 @@ class MainWindow(QMainWindow):
 
     # ---- the menu overlay --------------------------------------------------
     def show_menu(self) -> None:
-        self.menu.open(self.settings.units, self.settings.tone, self.settings.tone_note)
+        self.menu.open(self.settings.units, self.settings.register)
 
     def hide_menu(self) -> None:
         self.menu.hide()
@@ -163,20 +177,19 @@ class MainWindow(QMainWindow):
         if flow is not None:
             flow.set_units(units)
 
-    def set_tone(self, tone: str, note: str = "") -> None:
-        """Keep the tone and give it to the open world or Genesis for their next calls."""
-        note = clean_tone_note(note, self.settings.limits.note_chars) if tone == "other" else ""
-        self.settings = replace(self.settings, tone=tone, tone_note=note)
-        logger.info("Update settings: tone=%s", tone)
+    def set_register(self, value: int) -> None:
+        """Keep the register and give it to the open world or Genesis for their next calls."""
+        self.settings = replace(self.settings, register=value)
+        logger.info("Update settings: register=%d", value)
         try:
-            save_tone(prefs_path(), tone, note)
+            save_register(prefs_path(), value)
         except OSError:   # the choice still holds for this run
-            logger.exception("the tone preference could not be saved")
+            logger.exception("the register preference could not be saved")
         if self.session is not None:
-            self.session.set_tone(tone, note)
+            self.session.set_register(value)
         flow = getattr(self.genesis_view, "_flow", None)
         if flow is not None:
-            flow.set_tone(tone, note)
+            flow.set_register(value)
 
     def _stop_work(self) -> None:
         self.runner.stop(self.session.stop if self.session else self.genesis_stop.set)
@@ -233,7 +246,6 @@ def main() -> int:
     setup_logging(settings.logs_dir, settings.limits)
     logger.info("Application started")
     verify_prompts(settings.prompts_dir)
-    verify_tones(settings.tone_dir)
     app = QApplication(sys.argv)
     apply_font(app)
     clean_unfinished(settings)

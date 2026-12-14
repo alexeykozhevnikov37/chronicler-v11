@@ -1,4 +1,4 @@
-"""The New world screen (v10 §17.2): premise, questions, world sheet, confirmation."""
+"""The New world screen (§13.2): premise, questions, world sheet, confirmation."""
 import logging
 from pathlib import Path
 
@@ -19,13 +19,14 @@ logger = logging.getLogger("chronicler.ui")
 QWIDGETSIZE_MAX = (1 << 24) - 1   # Qt's "no maximum width"; setFixedWidth sets it, this takes it back
 
 NAME_TIP = "World name cannot be changed"
+WAITING_EVENTS = ("call", "tool", "phase")   # the progress events the waiting text follows
 CHANGES = "Things to change"
 IMAGE_TYPES = {".png": "image/png", ".jpg": "image/jpeg", ".jpeg": "image/jpeg",
                ".gif": "image/gif", ".webp": "image/webp"}
 MAP_FILTER = "Pictures (*.png *.jpg *.jpeg *.gif *.webp)"
-SHEET_ROWS = (("name", "Name"), ("magic", "Magic level"), ("magic_notes", "Magic notes"),
-              ("prolog", "Prolog"), ("world_notes", "World notes"), ("imagined", "Imagined details"),
-              ("calendar", "Calendar"))
+SHEET_ROWS = (("name", "Name"), ("known_world", "Known world"), ("magic", "Magic level"),
+              ("magic_notes", "Magic notes"), ("prolog", "Prolog"), ("world_notes", "World notes"),
+              ("imagined", "Imagined details"), ("calendar", "Calendar"))
 
 
 def calendar_text(cal: dict) -> str:
@@ -63,6 +64,7 @@ class GenesisView(QWidget):
         self._changes_open = False
         self._waiting = False
         self._built: str | None = None
+        self._warning = ""   # of the built world: its push failed
         self._origin = "premise"
         self._pages: dict[str, QWidget] = {}
         self.pages = QStackedWidget()
@@ -135,7 +137,7 @@ class GenesisView(QWidget):
 
     def _build_thinking(self) -> None:
         page = QWidget()
-        self.thinking_label = QLabel(texts.waiting_text(None, "normal", "genesis"))
+        self.thinking_label = QLabel(texts.waiting_text(None, "genesis"))
         self.thinking_label.setWordWrap(True)
         QVBoxLayout(page).addWidget(self.thinking_label)
         self._add("thinking", page)
@@ -249,7 +251,9 @@ class GenesisView(QWidget):
         self._changes_edited()
 
     def _fill_sheet(self, data: dict) -> None:
-        values = dict(data, world_notes="\n".join(data["world_notes"]),
+        values = dict(data, name=self._premise.name,      # the sheet holds no name: it is the premise's
+                      known_world="yes" if data["known_world"] else "no",
+                      world_notes="\n".join(data["world_notes"]),
                       imagined="\n".join(data.get("imagined") or []) or "(none)",
                       calendar=calendar_text(data["calendar"]))
         for key, label in self.sheet_fields.items():
@@ -284,10 +288,11 @@ class GenesisView(QWidget):
         self.map_preview.setPixmap(pixmap.scaled(side, side, Qt.KeepAspectRatio, Qt.SmoothTransformation))
 
     # ---- calls on the worker -----------------------------------------------
-    def _run(self, fn, origin: str) -> None:
+    def _run(self, fn, origin: str, event: dict | None = None) -> None:
+        """Start a call of the flow on the worker; `event` says what runs before the first progress."""
         self._origin = origin
         self._waiting = True
-        self.thinking_label.setText(texts.waiting_text(None, "normal", "genesis"))
+        self.thinking_label.setText(texts.waiting_text(event, "genesis"))
         self._show("thinking")
         self.main_window.runner.start(fn)
 
@@ -320,12 +325,12 @@ class GenesisView(QWidget):
             self._open_world(self._built)
             return
         flow = self._flow
-        self._run(flow.confirm, "sheet")
+        self._run(flow.confirm, "sheet", {"kind": "call", "call": "genesis-world"})
 
     # ---- results (GUI thread, from the runner's signals) ---------------------
     def _on_progress(self, event: dict) -> None:
-        if self._waiting:
-            self.thinking_label.setText(texts.waiting_text(event, "normal", "genesis"))
+        if self._waiting and event.get("kind") in WAITING_EVENTS:
+            self.thinking_label.setText(texts.waiting_text(event, "genesis"))
 
     def _on_finished(self, result) -> None:
         if not self._waiting:
@@ -343,6 +348,9 @@ class GenesisView(QWidget):
             self._show("sheet")
         else:
             logger.info("A new world created: '%s'", result)
+            self._warning = self._flow.warning
+            if self._warning:
+                logger.warning(self._warning)
             self._open_world(result)
 
     def _open_world(self, wid: str) -> None:
@@ -351,9 +359,12 @@ class GenesisView(QWidget):
         try:
             session = w.session_factory(w.settings, wid, w.client_factory(), w.runner.emit_progress)
         except Exception as e:  # the world is built; show why it did not open
-            self._fail(str(e), "sheet")
+            logger.exception("the new world '%s' was not opened", wid)
+            self._fail(f"{self._warning}\n{e}" if self._warning else str(e), "sheet")
             return
         w.open_world(session)
+        if self._warning:
+            w.world_view.show_notice(self._warning)
 
     def _on_failed(self, message: str) -> None:
         if not self._waiting:

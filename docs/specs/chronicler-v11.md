@@ -479,7 +479,7 @@ The screens of the existing PySide6 application stay: the start menu, Load world
 
 **Start menu:** New world / Load world / Exit, and the path of the log file.
 
-**Load world:** one row per world: name, current date and last change. A world locked by another process, or whose guard fails, shows the reason and stays in the list.
+**Load world:** one row per world: name, current date and last change. A world locked by another process, or whose guard fails, shows the reason and stays in the list. The lock is checked when the list is made; the guard (§8.1) runs when a world is opened, and its reason is then shown in the world's row.
 
 **New world:**
 

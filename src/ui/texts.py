@@ -1,69 +1,88 @@
-"""The texts the desktop app shows (v10 §17.3)."""
+"""The texts the desktop app shows (§13.3)."""
+from src import current, knowledge
 from src.actions import span_words
 from src.calendar import Span
 
-__all__ = ["ERROR_STYLE", "EXPLORE_WAITING", "WAITING", "span_words", "waiting_text", "header_text"]
+__all__ = ["ERROR_STYLE", "span_words", "waiting_text", "header_text"]
 
 ERROR_STYLE = "color: red;"
-DEFAULT_WAITING = "The Chronicler thinks about philosophy..."
-FATE_WAITING = "The Chronicler thinks about Fate"
+DEFAULT_WAITING = "The Chronicler thinks..."
+INTAKE_WAITING = "The Chronicler weighs your words..."
+SPAN_WAITING = "The Chronicler measures the time ahead..."
+STEP_WAITING = "The Chronicler watches the world turn..."
+CONSULT_WAITING = "The Chronicler consults the histories..."
+PAST_WAITING = "The Chronicler commits the past to the histories..."
+KNOWLEDGE_WAITING = "The Chronicler revises what is known of the world..."
+PRESENT_WAITING = "The Chronicler records the present..."
+ANSWERED_WAITING = "The Chronicler weighs your answer..."
+SAVING_WAITING = "The Chronicler sets down the chronicle..."
 EXPLORE_WAITING = "The Chronicler ponders over your question..."
-FUTURE_WAITING = "The Chronicler thinks about future..."
 UNDO_WAITING = "The time turns back..."
-ANSWER_WAITING = "The Chronicler answers your question..."
 GENESIS_WAITING = "Imagining the world..."
 GENESIS_WORLD_WAITING = "The world is being created"
+GENESIS_KNOWLEDGE_WAITING = "Writing what is known of the world..."
+GENESIS_PRESENT_WAITING = "Writing the present day..."
+GENESIS_PAST_WAITING = "Writing the history of the world..."
 GENESIS_FINISHING_WAITING = "Adding finishing touches to the world"
-GENESIS_CANON_WAITING = "Establishing core facts"
 
-WAITING = {
-    "environment": "The Chronicler thinks about nature...",
-    "arcana": "The Chronicler thinks about magic...",
-    "population": "The Chronicler thinks about population...",
-    "economy": "The Chronicler thinks about economy...",
-    "culture": "The Chronicler thinks about culture...",
-    "factions": "The Chronicler thinks about politics...",
-    "conflict": "The Chronicler thinks about war...",
-    "continuity": "The Chronicler thinks about consistency...",
-    "chronicler": DEFAULT_WAITING,
-    "default": DEFAULT_WAITING,
-}
-
-# The text of a Chronicler call (not an agent call), by the kind of the running action.
-ACTION_WAITING = {
-    "observe": FUTURE_WAITING,
-    "intervene": FUTURE_WAITING,
+_CALL_WAITING = {
+    "intake": INTAKE_WAITING,
+    "span": SPAN_WAITING,
+    "step": STEP_WAITING,
     "explore": EXPLORE_WAITING,
-    "answer": ANSWER_WAITING,
-    "undo": UNDO_WAITING,
-    "genesis": GENESIS_WAITING,
-}
-
-GENESIS_CALL_WAITING = {
+    "genesis-sheet": GENESIS_WAITING,
     "genesis-world": GENESIS_WORLD_WAITING,
-    "genesis-general-canon": GENESIS_CANON_WAITING,
-    "genesis-fix": GENESIS_FINISHING_WAITING,
 }
-
-GENESIS_DOMAIN_NAMES = {
-    "environment": "Environment", "arcana": "Arcana", "population": "Population", "economy": "Economy",
-    "culture": "Culture & Religion", "factions": "Factions", "conflict": "Conflict",
+# While the model reads its files, by the kind of the running action.
+_READ_WAITING = {
+    "observe": STEP_WAITING,
+    "intervene": STEP_WAITING,
+    "explore": EXPLORE_WAITING,
+    "genesis": GENESIS_WORLD_WAITING,
 }
+_READ_TOOLS = ("read_files", "list_files")
+_HISTORY_TOOLS = ("history_find", "history_read")
+_WRITE_TOOLS = ("write_files", "replace_in_files", "delete_files")
+_STEP_ACTIONS = ("observe", "intervene")
 
 
-def waiting_text(event: dict | None, phase: str, action: str = "") -> str:
-    """What the Chronicler is shown to think about; `action` is the kind of the running action."""
-    if phase == "fate":
-        return FATE_WAITING
+def _tool_text(event: dict, action: str) -> str:
+    tool = event.get("tool")
+    genesis = action == "genesis"
+    if tool in _READ_TOOLS:
+        return _READ_WAITING.get(action, DEFAULT_WAITING)
+    if tool in _HISTORY_TOOLS:
+        return GENESIS_WORLD_WAITING if genesis else CONSULT_WAITING
+    if tool == "history_add":
+        return GENESIS_PAST_WAITING if genesis else PAST_WAITING
+    if tool in _WRITE_TOOLS:
+        paths = event.get("paths") or []
+        if any(p.startswith(knowledge.DIR + "/") for p in paths):
+            return GENESIS_KNOWLEDGE_WAITING if genesis else KNOWLEDGE_WAITING
+        if paths and all(p == current.PATH for p in paths):
+            return GENESIS_PRESENT_WAITING if genesis else PRESENT_WAITING
+    return GENESIS_WORLD_WAITING if genesis else DEFAULT_WAITING
+
+
+def waiting_text(event: dict | None, action: str) -> str:
+    """What the Chronicler is doing: `action` is the kind of the running action, `event` the last progress event
+    of kind `call`, `tool` or `phase`."""
+    if action == "undo":
+        return UNDO_WAITING
     kind = event.get("kind") if event else None
-    if kind == "agent":
-        role = event.get("role", "")
-        if event.get("mode") == "genesis" and role in GENESIS_DOMAIN_NAMES:
-            return f"{GENESIS_DOMAIN_NAMES[role]} is being created"
-        return WAITING.get(role, DEFAULT_WAITING)
-    if kind == "chronicler" and action == "genesis":
-        return GENESIS_CALL_WAITING.get(event.get("call", ""), GENESIS_WAITING)
-    return ACTION_WAITING.get(action, DEFAULT_WAITING)
+    if kind == "call":
+        return _CALL_WAITING.get(event.get("call"), DEFAULT_WAITING)
+    if kind == "tool":
+        return _tool_text(event, action)
+    if kind == "phase":
+        phase = event.get("phase")
+        if action == "genesis":
+            return GENESIS_FINISHING_WAITING if phase == "lint" else GENESIS_WORLD_WAITING
+        if phase == "answered":
+            return ANSWERED_WAITING
+        if phase == "saving" and action in _STEP_ACTIONS:
+            return SAVING_WAITING
+    return GENESIS_WAITING if action == "genesis" else DEFAULT_WAITING
 
 
 def header_text(span: Span | None) -> str:

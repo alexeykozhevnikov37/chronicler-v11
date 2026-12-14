@@ -1,4 +1,4 @@
-"""The World screen (v10 §17.3, §17.4): the Chronicle panel, the selected message and the status."""
+"""The World screen (§13.3, §13.4): the Chronicle panel, the selected message and the status."""
 from PySide6.QtCore import Qt, QTimer
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QListWidget, QPushButton, QScrollArea, QSizePolicy, QVBoxLayout, QWidget
 
@@ -16,6 +16,7 @@ HOURGLASS = ("⏳", "⌛")
 PARAGRAPHS = ("note", "narrative", "text")
 RED = ("error", "failure")
 HEADER_KINDS = ("observe", "intervene")
+WAITING_EVENTS = ("call", "tool", "phase")   # the progress events the waiting text follows
 ONGOING_TITLE = "Ongoing events:"
 BUG = "🐞"
 DEBUG_SIDE = 32
@@ -60,7 +61,7 @@ class ChroniclePanel(QWidget):
 class StatusArea(QWidget):
     def __init__(self, limits: Limits | None = None):
         super().__init__()
-        self._rows = (limits or Limits()).ongoing_rows
+        self._rows = (limits or Limits()).ongoing_shown
         self.status_label = QLabel("")
         self.status_label.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.ongoing_title = QLabel(ONGOING_TITLE)
@@ -68,7 +69,7 @@ class StatusArea(QWidget):
         self._items = QWidget()
         self._items_layout = QVBoxLayout(self._items)
         self._items_layout.setContentsMargins(0, 0, 0, 0)
-        self.ongoing_scroll = QScrollArea()   # grows with its entries up to `ongoing_rows` lines, then scrolls
+        self.ongoing_scroll = QScrollArea()   # grows with its entries up to `ongoing_shown` lines, then scrolls
         self.ongoing_scroll.setWidgetResizable(True)
         self.ongoing_scroll.setSizePolicy(QSizePolicy.Preferred, QSizePolicy.Fixed)
         self.ongoing_scroll.setFrameShape(QFrame.NoFrame)
@@ -95,7 +96,7 @@ class StatusArea(QWidget):
         self._fit()
 
     def _fit(self) -> None:
-        """Height of the entries, but at most `ongoing_rows` lines."""
+        """Height of the entries, but at most `ongoing_shown` lines."""
         width = self.ongoing_scroll.viewport().width()
         if width <= 1:
             width = self.width()
@@ -119,7 +120,7 @@ class MessageView(QWidget):
         self.widgets: list[QWidget] = []
         self.pending: QWidget | None = None   # an asked question or block, shown below the parts
         self.on_choice = lambda choice: None
-        self.hide_open_blocks = False   # an answer to a paused step is on its way: its block is gone
+        self.answerable = False   # the worker waits for an answer: only then can a block be answered
 
     def show_message(self, message, is_last: bool) -> None:
         for w in self.widgets:
@@ -144,13 +145,11 @@ class MessageView(QWidget):
                 if part.reply is not None:
                     self._add(_label(part.reply))
             elif part.type == "block" and part.block is not None:
-                if part.chosen is None and self.hide_open_blocks:
-                    continue
                 widget = ChoiceBlockWidget(part.block)
-                if part.chosen is not None or not (is_last or message.state == "paused"):
-                    widget.read_only(part.chosen)
-                else:
+                if part.chosen is None and self.answerable and is_last and message.state == "running":
                     widget.chosen.connect(self.on_choice)
+                else:
+                    widget.read_only(part.chosen)
                 self._add(widget)
         if is_last and self.pending is not None:
             self._add(self.pending)
@@ -172,7 +171,6 @@ class WorldView(QWidget):
         self.runner = window.runner
         self._acting = False
         self._action_kind = ""
-        self._phase = "normal"
         self._event: dict | None = None
         self._span: Span | None = None
         self._glyph_index = 0
@@ -248,6 +246,10 @@ class WorldView(QWidget):
         return self.panel.list.currentRow() == self.panel.list.count() - 1
 
     # ---- refreshing ------------------------------------------------------------
+    def show_notice(self, text: str) -> None:
+        self.notice_label.setText(text)
+        self._render()
+
     def refresh(self) -> None:
         """Reload the rows, the status and the selected message from the session."""
         items = self._items()
@@ -277,22 +279,22 @@ class WorldView(QWidget):
 
     def _show_pending(self) -> None:
         """Scroll to the question or block the worker waits on, once it has its place in the layout."""
-        pending = self.message_view.pending
-        if pending is None:
-            return
-
         def scroll() -> None:
+            waiting = self.message_view.pending or self.message_view.open_block()
+            if waiting is None:
+                return
             self.message_scroll.widget().layout().activate()   # the new widget gets its place first
-            self.message_scroll.ensureWidgetVisible(pending)
+            self.message_scroll.ensureWidgetVisible(waiting)
         QTimer.singleShot(0, scroll)
 
     def _render(self) -> None:
         message = self._selected_message()
         is_last = self._is_last_selected()
+        self.message_view.answerable = self._awaiting
         self.message_view.show_message(message, is_last)
         running = self._running()
         self.header_label.setVisible(is_last and running and self._kind() in HEADER_KINDS)
-        self.waiting_label.setVisible(is_last and running)
+        self.waiting_label.setVisible(is_last and running and not self._awaiting)
         self.status.setVisible(is_last)
         self.actions.setVisible(is_last and not running)
         self.notice_label.setVisible(is_last and bool(self.notice_label.text()))
@@ -309,7 +311,7 @@ class WorldView(QWidget):
 
     def _update_texts(self) -> None:
         self.header_label.setText(texts.header_text(self._span))
-        self.waiting_label.setText(texts.waiting_text(self._event, self._phase, self._kind()))
+        self.waiting_label.setText(texts.waiting_text(self._event, self._kind()))
 
     def _update_timer(self, running: bool) -> None:
         if running and not self.timer.isActive():
@@ -334,7 +336,6 @@ class WorldView(QWidget):
         self.notice_label.setText("")
         self._acting = True
         self._action_kind = kind
-        self._phase = "normal"
         self._event = None
         self._span = span
         self.runner.start(fn)
@@ -372,13 +373,11 @@ class WorldView(QWidget):
         self._awaiting = False
         self.message_view.pending = None
         self.runner.answer(value)
+        self._render()
 
     def _block_chosen(self, choice) -> None:
         if self._awaiting:
             self._answer(choice)
-        elif not self._running():   # a paused step: the answer resumes it
-            self.message_view.hide_open_blocks = True
-            self.run_action("answer", lambda: self.session.answer_inquiry(choice))
 
     def _debug_clicked(self) -> None:
         message = self._selected_message()
@@ -395,9 +394,8 @@ class WorldView(QWidget):
             return
         if kind == "span":
             self._span = Span(event.get("years", 0), event.get("months", 0), event.get("days", 0))
-        elif kind == "phase":
-            self._phase = event.get("phase", "normal")
-        self._event = event
+        elif kind in WAITING_EVENTS:
+            self._event = event
         self._update_texts()
 
     def _on_finished(self, result) -> None:
@@ -406,7 +404,6 @@ class WorldView(QWidget):
         self._acting = False
         self._awaiting = False
         self.message_view.pending = None
-        self.message_view.hide_open_blocks = False
         if isinstance(result, UndoNotice):
             self.notice_label.setText(result.text)
         self.refresh()

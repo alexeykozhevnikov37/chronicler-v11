@@ -10,11 +10,6 @@ from src.textio import dump_yaml, write_text
 from tests.fake_repo import FakeRepo
 from tests.repo_builders import Tamper, build_genesis_repo
 
-collect_ignore = [
-    "ui",
-]
-
-
 @pytest.fixture
 def world(tmp_path):
     w = tmp_path / "worlds" / "testia"

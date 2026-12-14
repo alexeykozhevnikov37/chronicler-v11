@@ -5,6 +5,7 @@ from PySide6.QtWidgets import QFileDialog, QMessageBox
 
 from src.calendar import STANDARD_MONTHS, STANDARD_SEASONS
 from src.genesis import GenesisFailed, Question, Sheet
+from src.session import SessionError
 from src.ui import texts
 from src.ui.genesis_view import SHEET_ROWS, calendar_text
 from tests.ui.fake_flow import SHEET
@@ -63,7 +64,7 @@ def test_thinking_shown(qtbot, window, fake_flow):
     g = window.show_genesis()
     g.name_edit.setText("V"); g.description_edit.setPlainText("d"); g.send_button.click()
     qtbot.waitUntil(lambda: g.current() == "thinking")
-    assert g.thinking_label.text() == texts.waiting_text(None, "normal", "genesis") != "Thinking..."
+    assert g.thinking_label.text() == texts.waiting_text(None, "genesis") != "Thinking..."
     fake_flow.block.set()
     qtbot.waitUntil(lambda: g.current() == "sheet")
 
@@ -75,13 +76,13 @@ def test_value_error_shown_on_source_page(qtbot, window, fake_flow):
     assert g.current() == "premise" and "color" in g.error_label.styleSheet()
 
 
-def test_confirm_failure_returns_to_sheet(qtbot, window, fake_flow):
-    fake_flow.steps = [Sheet(SHEET)]; fake_flow.confirm_error = GenesisFailed("Canon too long.")
+def test_failed_confirm_returns_to_the_sheet_with_the_reason(qtbot, window, fake_flow):
+    fake_flow.steps = [Sheet(SHEET)]; fake_flow.confirm_error = GenesisFailed("The model API failed: overloaded")
     g = window.show_genesis()
     g.name_edit.setText("Valdoria"); g.description_edit.setPlainText("x"); g.send_button.click()
     qtbot.waitUntil(lambda: g.current() == "sheet")
     g.confirm_button.click()
-    qtbot.waitUntil(lambda: "Canon too long." in g.error_label.text())
+    qtbot.waitUntil(lambda: "overloaded" in g.error_label.text())
     assert g.current() == "sheet"
 
 
@@ -237,9 +238,9 @@ def test_waiting_text_follows_the_progress(qtbot, window, fake_flow):
     fake_flow.block = threading.Event()
     g = window.show_genesis(); _fill(g); g.send_button.click()
     qtbot.waitUntil(lambda: g.current() == "thinking")
-    window.runner.progress.emit({"kind": "agent", "role": "continuity"})
-    assert g.thinking_label.text() == texts.WAITING["continuity"]
-    assert "Thinking" not in g.thinking_label.text()
+    window.runner.progress.emit({"kind": "tool", "tool": "history_add", "paths": []})
+    window.runner.progress.emit({"kind": "message", "id": 1})
+    assert g.thinking_label.text() == "Writing the history of the world..."
     fake_flow.block.set()
     qtbot.waitUntil(lambda: g.current() == "sheet")
 
@@ -298,3 +299,48 @@ def test_sheet_shows_the_imagined_details_one_per_line(qtbot, window, fake_flow)
 def test_sheet_shows_none_for_empty_imagined_details(qtbot, window, fake_flow):
     g = _sheet_page(qtbot, window, fake_flow, {**SHEET, "imagined": []})
     assert g.sheet_fields["imagined"].text() == "(none)"
+
+
+def test_sheet_shows_known_world_yes_no_and_the_premise_name(qtbot, window, fake_flow):
+    g = _sheet_page(qtbot, window, fake_flow)
+    assert [key for key, _ in SHEET_ROWS][:2] == ["name", "known_world"]
+    assert dict(SHEET_ROWS)["known_world"] == "Known world"
+    assert g.sheet_fields["name"].text() == "Valdoria" and g.sheet_fields["known_world"].text() == "no"
+    fake_flow.steps = [Sheet({**SHEET, "known_world": True, "imagined": []})]
+    g.deny_button.click()
+    g.changes_edit.setPlainText("It copies ours."); g.changes_send.click()
+    qtbot.waitUntil(lambda: g.sheet_fields["known_world"].text() == "yes")
+    assert g.sheet_fields["name"].text() == "Valdoria"
+
+
+def test_confirm_starts_with_the_world_being_created(qtbot, window, fake_flow):
+    g = _sheet_page(qtbot, window, fake_flow)
+    release = threading.Event()
+    fake_flow.confirm = lambda: (release.wait(5), "valdoria")[1]
+    g.confirm_button.click()
+    assert g.thinking_label.text() == "The world is being created"
+    release.set()
+    qtbot.waitUntil(lambda: window.stack.currentWidget() is window.world_view)
+    assert window.world_view.notice_label.text() == ""
+
+
+PUSH_WARNING = "The world is saved, but it could not be pushed to the remote: no route"
+
+
+def test_push_warning_of_a_created_world_is_shown(qtbot, window, fake_flow):
+    fake_flow.warning = PUSH_WARNING
+    g = _sheet_page(qtbot, window, fake_flow)
+    g.confirm_button.click()
+    qtbot.waitUntil(lambda: window.stack.currentWidget() is window.world_view)
+    assert window.world_view.notice_label.text() == PUSH_WARNING and window.world_view.notice_label.isVisible()
+
+
+def test_push_warning_stays_when_the_created_world_does_not_open(qtbot, window, fake_flow):
+    def boom(*a):
+        raise SessionError("fetch failed: no route")
+    window.session_factory = boom
+    fake_flow.warning = PUSH_WARNING
+    g = _sheet_page(qtbot, window, fake_flow)
+    g.confirm_button.click()
+    qtbot.waitUntil(lambda: "fetch failed" in g.error_label.text())
+    assert PUSH_WARNING in g.error_label.text()
