@@ -141,6 +141,8 @@ class MessageView(QWidget):
             elif part.type in RED:
                 self._add(_label(part.text, ERROR_STYLE))
             elif part.type == "question":
+                if part.reply is None and is_last and isinstance(self.pending, QuestionWidget):
+                    continue   # the pending widget below asks it, and keeps what was typed
                 self._add(_label(part.text))
                 if part.reply is not None:
                     self._add(_label(part.reply))

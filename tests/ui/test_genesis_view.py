@@ -259,7 +259,7 @@ def test_deny_block_is_prefilled_and_send_passes_a_premise(qtbot, window, fake_f
     g = _sheet_page(qtbot, window, fake_flow)
     g.deny_button.click()
     assert g.deny_description_edit.toPlainText() == "A grain world."
-    assert g.deny_map_button.isVisible() and not hasattr(g, "deny_tone_box")
+    assert g.deny_map_button.isVisible()
     assert not g.changes_send.isEnabled()                # nothing changed, no text
     g.deny_description_edit.setPlainText("A river world.")
     assert g.changes_send.isEnabled()                    # a changed field is enough

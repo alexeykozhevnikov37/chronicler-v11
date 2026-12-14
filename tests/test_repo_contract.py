@@ -308,6 +308,16 @@ def test_rewind_with_rejected_push_changes_nothing_on_either_side(any_repo, tamp
     assert any_repo._tags() == tags                        # no rewound/ tag reached the remote
 
 
+def test_rewind_can_be_repeated_after_an_interrupted_one(any_repo, tamper):
+    _second_prompt(any_repo)
+    tamper.interrupt_rewind(2)                             # the process died before the push
+    assert any_repo.guard().ok and any_repo.live_prompts() == [1, 2]    # the fetch brought P-0002 back
+    assert any_repo.rewind().number == 2
+    assert any_repo.live_prompts() == [1] and any_repo.next_prompt() == 3
+    any_repo.fetch()
+    assert any_repo.live_prompts() == [1] and any_repo.guard().ok
+
+
 def test_guard_resets_unfinished_work_in_the_one_tree(any_repo):
     write_text(any_repo.main / "current.md", "half\n")
     g = any_repo.guard()

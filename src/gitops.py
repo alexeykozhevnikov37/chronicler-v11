@@ -277,7 +277,7 @@ class Repo:
         commits = int(self._m("rev-list", "--count", f"{previous}..HEAD").strip())
         rewound = f"rewound/{target}"
         tagged = self.head(target)
-        self._m("tag", rewound)
+        self._m("tag", "-f", rewound)   # an interrupted rewind may have left it
         self._m("tag", "-d", target)
         if self.has_remote():
             try:

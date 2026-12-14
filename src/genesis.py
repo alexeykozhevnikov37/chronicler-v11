@@ -73,6 +73,7 @@ class GenesisFlow:
         self.warning = ""   # the world is created, but something is left for the user to do
         self._log: list[dict] = []      # {"question", "answer"} and {"change"} entries, in order
         self._asked = 0                 # questions answered in the current round
+        self._denied: list[dict] = []   # {"sheet", "changes"} of each sheet sent back, oldest first
         self._pending: str | None = None
 
     def set_units(self, units: str) -> None:
@@ -130,6 +131,7 @@ class GenesisFlow:
             raise ValueError("the things to change must not be empty")
 
         def apply():
+            self._denied.append({"sheet": self.sheet.data, "changes": changes.strip()})
             if changes.strip():
                 self._log.append({"change": changes.strip()})
             if new is not None:
@@ -140,15 +142,16 @@ class GenesisFlow:
 
     def _reset(self, premise: Premise) -> None:
         self.premise, self.sheet, self._log, self._asked, self._pending = premise, None, [], 0, None
+        self._denied = []
 
     def _advance(self, apply: Callable[[], None]) -> Question | Sheet:
         """Change the state, ask the next turn; a failed turn leaves the state as it was."""
-        before = (self.premise, self.sheet, list(self._log), self._asked, self._pending)
+        before = (self.premise, self.sheet, list(self._log), self._asked, self._pending, list(self._denied))
         try:
             apply()
             return self._turn()
         except BaseException:
-            self.premise, self.sheet, self._log, self._asked, self._pending = before
+            self.premise, self.sheet, self._log, self._asked, self._pending, self._denied = before
             raise
 
     def _questions(self) -> list[dict]:
@@ -165,7 +168,7 @@ class GenesisFlow:
         left = s.limits.genesis_questions - self._asked
         # The name is a label: the model never sees it.
         payload = {"description": self.premise.description, "questions": self._questions(),
-                   "changes": self._changes(), "questions_left": left, "register": s.register}
+                   "changes": self._denied, "questions_left": left, "register": s.register}
 
         def check(data: dict) -> list[str]:
             question, sheet = data["question"], data["sheet"]

@@ -48,7 +48,7 @@ class StepResult:
 
 
 def check_headline(headline: str, limits: Limits) -> list[str]:
-    if not (headline.strip() and len(headline) <= limits.headline_chars) or len(headline.splitlines()) > 1:
+    if not (headline.strip() and len(headline) <= limits.headline_chars) or headline.splitlines() != [headline]:
         return [f"headline: must be one line of 1 to {limits.headline_chars} characters"]
     return []
 

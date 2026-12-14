@@ -6,7 +6,7 @@ A YAML block, and possibly a map image the user gave:
 
 - `description`: the user's description of the world. It may name a known world (from history or fiction), say that the world copies one, or describe a new imaginary one.
 - `questions`: the questions you asked so far, each with the user's `answer`, oldest first.
-- `changes`: the user's "things to change" for each sheet they sent back, oldest first. They refer to the sheets you gave before; the new sheet must satisfy every one of them, the latest winning where two disagree.
+- `changes`: one item for each sheet the user sent back, oldest first: `sheet`, the sheet you gave then, whole, and `changes`, the user's "things to change" written against it. An empty text means the user changed only the description or the map. The list is empty until a sheet is sent back. The new sheet must satisfy every "things to change", the latest winning where two disagree.
 - `questions_left`: how many more questions you may ask now. When it is 0, give the sheet.
 - `register`: the user's setting from 0, Realistic, to 100, Mythic (below).
 

@@ -230,6 +230,7 @@ def test_explore_schema():
     ("word " * (L.reply_words + 1), [], ["reply"]),
     ("word", ["  "], ["established"]),
     ("word", ["One.", "two\nlines"], ["established"]),
+    ("word", ["One.\n"], ["established"]),
 ])
 def test_check_answer(reply, established, bad):
     errors = check_answer({"reply": reply, "established": established}, L)

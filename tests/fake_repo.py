@@ -128,6 +128,11 @@ class FakeRepo(Repo):
         self._model.refs[self.branch] = c.sha
         return c.sha
 
+    def interrupt_rewind(self, n: int) -> None:
+        """Tamper helper: the local tags of a rewind that died before its push."""
+        self._model.tags[f"rewound/P-{n:04d}"] = self.head()
+        del self._model.tags[f"P-{n:04d}"]
+
     def drop_remote(self) -> None:
         m = self._model
         m.remote = None
@@ -350,7 +355,7 @@ class FakeRepo(Repo):
                 raise GitError(f"git push failed (128): unable to access the remote repository {self.remote}")
             if remote.refs.get(self.branch) != m.refs.get(f"{self.remote}/{self.branch}"):
                 raise GitError(f"git push failed (1): ! [rejected] {self.branch} (stale info)")
-        m.tags[rewound] = self.head()
+        m.tags[rewound] = self.head()   # over the one an interrupted rewind left
         del m.tags[target]
         self.reset_main(previous)
         if remote is not None:

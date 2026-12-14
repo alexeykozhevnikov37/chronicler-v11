@@ -217,6 +217,7 @@ def test_step_schema():
     ("", "word", ["headline"]),
     ("  ", "word", ["headline"]),
     ("two\nlines", "word", ["headline"]),
+    ("one line\n", "word", ["headline"]),
     ("h", "", ["narrative"]),
     ("h", "word " * (L.narrative_words + 1), ["narrative"]),
 ])

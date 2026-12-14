@@ -45,7 +45,7 @@ def check_answer(answer: dict, limits: Limits) -> list[str]:
     words = len(answer["reply"].split())
     if not 1 <= words <= limits.reply_words:
         errors.append(f"reply: must have 1 to {limits.reply_words} words, it has {words}")
-    if any(not item.strip() or len(item.splitlines()) > 1 for item in answer["established"]):
+    if any(not item.strip() or item.splitlines() != [item] for item in answer["established"]):
         errors.append("established: each item must be one non-empty line")
     return errors
 

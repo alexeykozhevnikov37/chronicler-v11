@@ -176,8 +176,40 @@ def test_deny_gives_three_more_questions_and_keeps_changes(flow):
     assert payload(client, 4)["questions_left"] == 3 and len(payload(client, 4)["questions"]) == 3
     flow.deny("Add a sea.", Premise("Valdoria", "A salt world."))
     p = payload(client, 8)
-    assert p["changes"] == ["Make it grim.", "Add a sea."] and p["description"] == "A salt world."
-    assert len(p["questions"]) == 6 and SHEET["prolog"] not in json.dumps(p)
+    assert p["changes"] == [{"sheet": SHEET, "changes": "Make it grim."},
+                            {"sheet": SHEET, "changes": "Add a sea."}]
+    assert p["description"] == "A salt world." and len(p["questions"]) == 6
+
+
+def test_every_turn_after_a_denial_carries_each_denied_sheet_with_its_changes(flow):
+    second = {**SHEET, "prolog": "A salt kingdom."}
+    client = script(flow, sheet_turn(), question_turn(), sheet_turn(second), sheet_turn())
+    flow.start(PREMISE)
+    flow.deny("More salt.")
+    flow.answer("Yes.")
+    flow.deny("", Premise("Valdoria", "A salt world."))   # only the description changed
+    first = {"sheet": SHEET, "changes": "More salt."}
+    assert [payload(client, n)["changes"] for n in range(4)] == [
+        [], [first], [first], [first, {"sheet": second, "changes": ""}]]
+
+
+@pytest.mark.parametrize("how", ["stopped", "failed"])
+def test_a_deny_that_does_not_finish_leaves_the_flow_as_it_was(flow, how):
+    with_sheet(flow)
+    if how == "stopped":
+        flow.stop.set()
+        script(flow, sheet_turn())
+        error = Stopped
+    else:
+        script(flow, *[final({"question": None, "sheet": None})] * 10)
+        error = Exception
+    with pytest.raises(error):
+        flow.deny("More salt.")
+    assert flow.sheet == Sheet(SHEET)
+    flow.stop.clear()
+    client = script(flow, sheet_turn())
+    flow.deny("Add a sea.")
+    assert payload(client)["changes"] == [{"sheet": SHEET, "changes": "Add a sea."}]
 
 
 def test_nothing_on_disk_before_confirm(flow, settings):

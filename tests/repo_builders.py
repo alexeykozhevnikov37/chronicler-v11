@@ -90,3 +90,11 @@ class Tamper:
             empty = self.tmp_path / "empty.git"
             self._git("init", "-q", "--bare", "-b", "master", str(empty))
             self._git("remote", "set-url", self.repo.remote, str(empty))
+
+    def interrupt_rewind(self, n: int) -> None:
+        """What a rewind of P-n leaves when the process dies between its local tags and the push."""
+        if hasattr(self.repo, "interrupt_rewind"):
+            self.repo.interrupt_rewind(n)
+        else:
+            self._git("tag", f"rewound/P-{n:04d}")
+            self._git("tag", "-d", f"P-{n:04d}")

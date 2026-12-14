@@ -1,6 +1,7 @@
 import threading
 
-from PySide6.QtWidgets import QMessageBox
+import pytest
+from PySide6.QtWidgets import QLabel, QMessageBox
 
 from src.blocks import Choice, ChoiceBlock
 from src.gitops import GitError
@@ -213,6 +214,60 @@ def test_no_waiting_text_while_a_question_waits(qtbot, world_view, actions, fake
     world_view.question_widget.answer_edit.setPlainText("a")
     world_view.question_widget.send_button.click()
     qtbot.waitUntil(lambda: not world_view._acting)
+
+
+@pytest.mark.parametrize("older_selected", [False, True])
+def test_an_asked_question_appears_once_and_stays_answerable(qtbot, world_view, fake_session, older_selected):
+    gate = threading.Event()
+    replies = []
+
+    def explore(text, ask):
+        m = fake_session._add("explore", text)
+        m.parts, m.state = [], "running"
+        fake_session.progress({"kind": "message", "id": m.id})
+        gate.wait(5)
+        part = Part("question", None, "Which Karth?")
+        m.parts.append(part)
+        fake_session.progress({"kind": "message", "id": m.id})
+        part.reply = ask(part.text)
+        replies.append(part.reply)
+        fake_session.progress({"kind": "message", "id": m.id})
+        m.state = "done"
+        return m
+
+    def shown() -> list[str]:
+        view = world_view.message_view
+        return [label.text() for w in view.widgets for label in ([w] if isinstance(w, QLabel) else w.findChildren(QLabel))
+                if label.text() == "Which Karth?"]
+
+    fake_session.explore = explore
+    rows = world_view.panel.list
+    world_view.actions.explore_button.click()
+    world_view.actions.explore_edit.setPlainText("Karth?")
+    world_view.actions.explore_proceed.click()
+    qtbot.waitUntil(lambda: rows.count() == 4)
+    try:
+        if older_selected:
+            rows.setCurrentRow(0)
+        gate.set()
+        qtbot.waitUntil(lambda: world_view._awaiting)
+        if older_selected:
+            assert shown() == []
+            rows.setCurrentRow(3)
+        assert shown() == ["Which Karth?"]
+        question = world_view.question_widget
+        question.answer_edit.setPlainText("the city")
+        rows.setCurrentRow(0)          # what was typed is still there after looking elsewhere
+        rows.setCurrentRow(3)
+        assert shown() == ["Which Karth?"] and question.answer_edit.toPlainText() == "the city"
+        question.send_button.click()
+        qtbot.waitUntil(lambda: not world_view._acting)
+        assert replies == ["the city"] and shown() == ["Which Karth?"]
+    finally:   # a worker left waiting would make the window ask, modally, whether to close
+        gate.set()
+        world_view.runner.stop(lambda: None)
+        world_view.runner.join(5)
+        qtbot.waitUntil(lambda: not world_view.runner.busy)
 
 
 def test_undo_disabled_when_only_genesis_is_live(world_view, actions, fake_session):
