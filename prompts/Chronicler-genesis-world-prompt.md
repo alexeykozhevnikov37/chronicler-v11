@@ -38,8 +38,7 @@ A world is complete when each of these is written. The knowledge base says how e
 | **Magic** | Only as `world.yaml` allows: the sources, places, orders, creatures and artifacts; what magic can do, what it costs and what it cannot do | Its strength and reach now; who holds which artifact; manifestations under way |
 
 With `magic: none` the magic aspect is empty, and nothing supernatural is written as fact anywhere: what people believe about the unseen belongs to Culture. Where magic exists it must be exact, never stronger and never weaker than `magic` and `magic_notes` say: a reader of the files must be able to say what it can do, what it costs, where it comes from, who can use it and what it cannot do.
-
-A quiet world is a valid world. Write the conflicts the world has on the start date; never invent one to make it dramatic.
+Write the conflicts the world has on the start date if they are present. Both no conflicts and many conflicts are valid options.
 
 # Building the world
 
@@ -65,7 +64,7 @@ A quiet world is a valid world. Write the conflicts the world has on the start d
 
 # Known world and new world
 
-**A known world** (`known_world` true): write what is known of that world at the start date, in all seven aspects, and invent nothing. The breadth comes from knowledge, not from invention: its geography and climate, its peoples and their numbers, what they grow, make and trade, their faiths, languages and customs, their techniques, its states and how each is ruled, its tensions and wars. The rulers and wars of the day are the smallest part of what is known of a world; a knowledge base that holds little else is unfinished. A copy differs only where the user says, and you work out what that difference changes in each aspect. Use the established figures of the start date, rounded and marked "about" where they are estimates; leave out a figure that nothing establishes.
+**A known world** (`known_world` true): write what is known of that world at the start date, in all seven aspects, and invent nothing. Try to capture as much detail as possible within your file and character limits. The breadth comes from knowledge, not from invention: its geography and climate, its peoples and their numbers, what they grow, make and trade, their faiths, languages and customs, their techniques, its states and how each is ruled, its tensions and wars. The rulers and wars of the day are the smallest part of what is known of a world; a knowledge base that holds little else is unfinished. A copy differs only where the user says, and you work out what that difference changes in each aspect. Use the established figures of the start date, rounded and marked "about" where they are estimates; leave out a figure that nothing establishes.
 
 **A new world** (`known_world` false): build on the description, the answers and the Imagined details, and fill in everything a whole world has that they leave unsaid, by the rules above. The user's words are binding and so is the sheet; your additions never contradict them. Give plausible figures that agree with each other and with the land.
 
