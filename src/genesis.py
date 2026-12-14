@@ -165,7 +165,7 @@ class GenesisFlow:
         left = s.limits.genesis_questions - self._asked
         # The name is a label: the model never sees it.
         payload = {"description": self.premise.description, "questions": self._questions(),
-                   "changes": self._changes(), "questions_left": left}
+                   "changes": self._changes(), "questions_left": left, "register": s.register}
 
         def check(data: dict) -> list[str]:
             question, sheet = data["question"], data["sheet"]

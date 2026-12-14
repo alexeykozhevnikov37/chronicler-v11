@@ -11,11 +11,11 @@ from .blocks import Choice, ChoiceBlock
 from .calendar import Calendar, Span, WorldDate, parse_date, within_limits
 from .config import Limits
 from .engine import App
-from .inputs import NOTES, WORLD
+from .inputs import NOTES, world_facts
 from .notes import apply_notes, check_wishes, parse_notes
 from .schemas import _STR, _arr, _obj
 from .state import load_state
-from .textio import load_yaml, read_text, write_text
+from .textio import read_text, write_text
 
 ZERO_SPAN = "Choose a span longer than zero."
 SPAN_TOO_LONG = "The time span is too long"
@@ -86,7 +86,7 @@ def intake(app: App, text: str) -> Intake:
             return []
         return check_wishes([(n["text"], n["replaces"]) for n in data["notes"]], existing, app.limits)
 
-    payload = {"world": load_yaml(_text(app, WORLD)), "world_notes": _text(app, NOTES),
+    payload = {"world": world_facts(app.world), "world_notes": _text(app, NOTES),
                "boundaries": _text(app, knowledge.BOUNDARIES), "current": _text(app, current.PATH), "text": text}
     data = chron.ask(app.env, "intake", payload, _INTAKE_SCHEMA, check=check)
     if data["status"] == "declined":
@@ -103,7 +103,7 @@ def intake(app: App, text: str) -> Intake:
 def choose_span(app: App, decree: str | None) -> Span:
     """The span the model picks, clamped to the limits and announced."""
     limits = app.limits
-    payload = {"world": load_yaml(_text(app, WORLD)), "world_notes": _text(app, NOTES),
+    payload = {"world": world_facts(app.world), "world_notes": _text(app, NOTES),
                "current": _text(app, current.PATH),
                "chronicle": chronicle.last_texts(app.world, limits.chronicle_given), "decree": decree}
     data = chron.ask(app.env, "span", payload, _SPAN_SCHEMA)

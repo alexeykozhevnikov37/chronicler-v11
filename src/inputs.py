@@ -26,12 +26,17 @@ def _yaml(mapping: dict | None) -> str:
     return dump_yaml(filled) if filled else ""
 
 
+def world_facts(world: Path) -> dict:
+    """`world.yaml` as a call may be given it: the world's name is only a label (§8.8), and no call gets it."""
+    facts = load_yaml(_read(world, WORLD)) or {}
+    facts.pop("name", None)
+    return facts
+
+
 def world_block(world: Path) -> str:
-    """`world.yaml` and every knowledge file, the second system block. The world's name is only a label (§8.8):
-    no call is given it."""
-    fixed = load_yaml(_read(world, WORLD)) or {}
-    fixed.pop("name", None)
-    return _sections([(WORLD, dump_yaml(fixed) if fixed else ""),
+    """`world.yaml` and every knowledge file, the second system block."""
+    facts = world_facts(world)
+    return _sections([(WORLD, dump_yaml(facts) if facts else ""),
                       *((p, _read(world, p)) for p in knowledge.paths(world))])
 
 

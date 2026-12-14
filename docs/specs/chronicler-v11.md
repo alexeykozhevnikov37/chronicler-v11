@@ -276,7 +276,7 @@ Limits enforced by the tools:
 
 ### 8.2 Intake of an Intervention
 
-One call without tools, given `world.yaml`, `world_notes.md`, `knowledge/boundaries.md`, `current.md` and the user's text. Its structured answer says:
+One call without tools, given `world.yaml` (without the world's name, §8.8; span choice likewise), `world_notes.md`, `knowledge/boundaries.md`, `current.md` and the user's text. Its structured answer says:
 
 - `status`: `accepted`, `declined` (the text contradicts `world.yaml`, for example magic in a world without it) or `unclear` (the text cannot be read as a definite statement of what is true, or as a wish);
 - `decree`: the decree text, if the user stated a fact;

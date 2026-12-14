@@ -105,8 +105,8 @@ def test_question_then_sheet(flow):
     assert flow.answer(" Little. ") == Sheet(SHEET)
     assert flow.premise == PREMISE
     assert payload(client) == {"description": "A grain world.", "questions": [], "changes": [],
-                               "questions_left": 3}
-    assert payload(client, 1) == {"description": "A grain world.", "changes": [], "questions_left": 2,
+                               "questions_left": 3, "register": 50}
+    assert payload(client, 1) == {"description": "A grain world.", "changes": [], "questions_left": 2, "register": 50,
                                   "questions": [{"question": "Is there magic?", "answer": "Little."}]}
     assert [e["kind"] for e in flow.call_log] == ["genesis-sheet", "genesis-sheet"]
 
@@ -234,6 +234,15 @@ def test_set_units_applies_to_the_calls_from_now_on(flow):
     flow.set_units("US")
     flow.start(PREMISE)
     assert client.calls[0]["system"][0]["text"].startswith("UNITS=US")
+
+
+def test_set_register_applies_to_the_sheet_calls_from_now_on(flow):
+    client = script(flow, sheet_turn(), sheet_turn())
+    flow.set_register(80)
+    flow.start(PREMISE)
+    flow.set_register(20)
+    flow.deny("More salt.")
+    assert [payload(client, n)["register"] for n in (0, 1)] == [80, 20]
 
 
 def test_name_is_in_no_request(flow):

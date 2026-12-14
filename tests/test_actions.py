@@ -63,7 +63,7 @@ def test_intake_payload_has_the_five_inputs(app):
     sent, = app.client.calls
     data = payload(sent)
     assert set(data) == {"world", "world_notes", "boundaries", "current", "text"}
-    assert data["world"]["name"] == "Testia" and data["text"] == "Karth falls."
+    assert "name" not in data["world"] and data["world"]["magic"] == "low" and data["text"] == "Karth falls."
     assert data["world_notes"] == read_text(app.world / "world_notes.md")
     assert data["boundaries"] == read_text(app.world / "knowledge" / "boundaries.md")
     assert data["current"] == read_text(app.world / "current.md")
@@ -117,7 +117,7 @@ def test_choose_span_payload(app):
     choose_span(app, "Karth falls.")
     data = payload(app.client.calls[0])
     assert set(data) == {"world", "world_notes", "current", "chronicle", "decree"}
-    assert data["world"]["name"] == "Testia" and data["decree"] == "Karth falls."
+    assert "name" not in data["world"] and data["world"]["magic"] == "low" and data["decree"] == "Karth falls."
     assert data["chronicle"] == [read_text(app.world / "chronicle" / "P-0001-100-01-01.md")]
 
 
