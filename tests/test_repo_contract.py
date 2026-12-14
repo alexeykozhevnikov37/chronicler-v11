@@ -78,7 +78,7 @@ def test_is_clean_main(any_repo):
 
 
 def test_history_text_contains_subjects_bodies_and_patches(any_repo):
-    write_text(any_repo.main / "inbox.yaml", "[]\n# unique-patch-line\n")
+    write_text(any_repo.main / "current.md", "Current as of 100-01-01.\nunique-patch-line\n")
     any_repo.commit_main("history subject\n\nbody-text-here")
     text = any_repo.history_text()
     assert "history subject" in text and "body-text-here" in text and "unique-patch-line" in text
@@ -87,26 +87,26 @@ def test_history_text_contains_subjects_bodies_and_patches(any_repo):
 def test_reset_main_removes_untracked_and_restores_deleted(any_repo):
     (any_repo.main / "world.yaml").unlink()
     write_text(any_repo.main / "junk" / "x.txt", "x")
-    write_text(any_repo.main / "canon" / "extra.md", "e")
+    write_text(any_repo.main / "knowledge" / "extra.md", "e")
     any_repo.reset_main("HEAD")
     assert (any_repo.main / "world.yaml").exists()
     assert not (any_repo.main / "junk").exists()
-    assert not (any_repo.main / "canon" / "extra.md").exists()
+    assert not (any_repo.main / "knowledge" / "extra.md").exists()
     assert any_repo.is_clean()
 
 
-@pytest.mark.parametrize("under", ["canon", "."])
+@pytest.mark.parametrize("under", ["knowledge", "."])
 def test_restore_tree_replaces_subtree_and_commits(any_repo, under):
     w = any_repo.main
     base = any_repo.head()
-    write_text(w / "canon" / "new.md", "x\n")
+    write_text(w / "knowledge" / "new.md", "x\n")
     sha = any_repo.commit_main("add new")
-    assert "canon/new.md" in any_repo.commit_diff(sha, ["canon"])
-    assert any_repo.commit_diff(sha, ["technology"]) == ""
+    assert "knowledge/new.md" in any_repo.commit_diff(sha, ["knowledge"])
+    assert any_repo.commit_diff(sha, ["chronicle"]) == ""
     assert any_repo.commit_diff(sha, []) == ""
     head = any_repo.restore_tree(base, under, "reset")
-    assert head is not None and not (w / "canon" / "new.md").exists()
-    assert (w / "canon" / "general.md").exists()
+    assert head is not None and not (w / "knowledge" / "new.md").exists()
+    assert (w / "knowledge" / "lands.md").exists()
     assert any_repo.commit_count(f"{base}..HEAD") == 2
     assert any_repo.is_clean()
     assert any_repo.restore_tree(base, under, "again") is None
@@ -184,14 +184,14 @@ def test_call_cycle(any_repo):
     base = repo.start_call("T1-1-factions")
     assert base == repo.head()
     write_text(repo.agent / "factions" / "new.md", "x")
-    (repo.agent / "factions" / "velm.md").unlink()
+    (repo.agent / "knowledge" / "lands.md").unlink()
     assert repo.commit_call("factions call")
-    assert sorted(repo.changed_files("T1-1-factions")) == ["factions/new.md", "factions/velm.md"]
+    assert sorted(repo.changed_files("T1-1-factions")) == ["factions/new.md", "knowledge/lands.md"]
     assert not (repo.main / "factions" / "new.md").exists()      # master untouched until merge
     sha = repo.merge_call("T1-1-factions", "[testia] T1 | Factions: x")
     repo.finish_call("T1-1-factions")
     assert sha == repo.head() and (repo.main / "factions" / "new.md").exists()
-    assert not (repo.main / "factions" / "velm.md").exists() and repo.call_branches() == []
+    assert not (repo.main / "knowledge" / "lands.md").exists() and repo.call_branches() == []
 
 
 def test_commit_call_returns_none_when_nothing_changed(any_repo):
@@ -229,21 +229,21 @@ def test_file_becomes_directory_and_only_with_deletion(any_repo):
     assert (repo.main / "world_notes.md" / "y.md").exists()
     repo.finish_call("c1")
     repo.start_call("c2")
-    (repo.agent / "factions" / "velm.md").unlink()
+    (repo.agent / "knowledge" / "lands.md").unlink()
     write_text(repo.agent / "factions" / "z.md", "z")
     repo.commit_call("c2")
-    repo.merge_call("c2", "s", only=["factions/velm.md"])
-    assert not (repo.main / "factions" / "velm.md").exists()
+    repo.merge_call("c2", "s", only=["knowledge/lands.md"])
+    assert not (repo.main / "knowledge" / "lands.md").exists()
     assert not (repo.main / "factions" / "z.md").exists()
 
 
 def test_merge_removes_directories_left_empty(any_repo):
     repo = any_repo
     repo.start_call("c1")
-    (repo.agent / "conflicts" / "border-feud.md").unlink()
+    (repo.agent / "chronicle" / "P-0001-100-01-01.md").unlink()
     repo.commit_call("drop")
     repo.merge_call("c1", "s")
-    assert not (repo.main / "conflicts").exists()
+    assert not (repo.main / "chronicle").exists()
 
 
 def test_merge_with_under_and_only_is_relative_to_under(any_repo):
@@ -366,7 +366,7 @@ def test_guard_abandons_unfinished_work(any_repo):
     repo.start_call("T2-1-factions")
     write_text(repo.main / "state.yaml", "date: 105-01-01\n")
     repo.commit_main("tick")
-    write_text(repo.main / "inbox.yaml", "[]\n# dirty\n")
+    write_text(repo.main / "current.md", "Current as of 105-01-01.\n")
     g = repo.guard()
     assert g.ok and g.abandoned.startswith("abandoned/") and repo.call_branches() == []
     assert g.abandoned in repo._tags()

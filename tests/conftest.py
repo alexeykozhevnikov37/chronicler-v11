@@ -1,28 +1,16 @@
+import json
+
 import pytest
 
-from src.chron import KINDS, prompt_path
-from src.config import DEFAULT_MODELS, AppConfig
 from src.gitops import Repo
-from src.prompts import role_prompt_name
-from src.roles import ROLES
 from src.textio import dump_yaml, write_text
 from tests.fake_repo import FakeRepo
 from tests.repo_builders import Tamper, build_genesis_repo
 
-
-def _entity(fm: dict, body: str) -> str:
-    return "---\n" + dump_yaml(fm) + "---\n" + body
-
-
-def _ent(id, name, type_, region, summary, links, ongoing, aliases=(), body=""):
-    return _entity(
-        {
-            "id": id, "name": name, "aliases": list(aliases), "type": type_,
-            "status": "active", "region": region, "summary": summary,
-            "links": links, "refs": [], "ongoing": ongoing, "as_of": "100-01-01",
-        },
-        body or f"{name} stands as it has for years.\n\n## Recent\n- Nothing of note. (e-0)\n",
-    )
+collect_ignore = [
+    "ui", "test_config.py", "test_prefs.py", "test_prompts.py", "test_notes.py", "test_logs.py",
+    "test_worlds.py", "test_runner.py", "test_chron.py", "test_genesis.py", "test_session.py",
+]
 
 
 @pytest.fixture
@@ -34,45 +22,42 @@ def world(tmp_path):
         for n, s in (("Spring", 1), ("Summer", 4), ("Autumn", 7), ("Winter", 10))
     ]
     write_text(w / "world.yaml", dump_yaml({
-        "name": "Testia", "magic": "low",
+        "name": "Testia", "known_world": False, "magic": "low", "magic_notes": "",
         "start_date": "100-01-01",
         "calendar": {"months": months, "seasons": seasons},
-        "special_rules": [],
     }))
-    write_text(w / "world_notes.md", "")
-    write_text(w / "state.yaml", dump_yaml({
-        "date": "100-01-01", "open_threads": "", "last_tick_digest": "",
-        "narration": "", "texture_pool": [], "schedule": [], "paused": None,
-        "counters": {"tick": 1, "decree": 1, "inquiry": 1},
-    }))
-    write_text(w / "inbox.yaml", "[]\n")
-    write_text(w / "canon" / "general.md",
-        "# General canon\n\n## World\n"
-        "- [c-1] (about: karth) Grain is the wealth of the lowlands. (source: genesis)\n\n"
-        "## Boundaries\n"
-        "- [b-1] (about: velm) TRIPWIRE: who rules the highlands is unknown. (source: genesis)\n\n"
-        "## Decrees\n"
-        "- [d-1] (about: karth) Tithes are paid in grain. (source: D-1)\n")
-    write_text(w / "canon" / "factions.md",
-        "# Factions canon\n\n- [f-1] (about: karth) Karth is ruled by a council. (source: genesis)\n")
-    write_text(w / "technology" / "general.yaml", dump_yaml([
-        {"id": "t-bronze", "name": "Bronze", "status": "common", "known_by": ["karth"],
-         "since": "0-01-01", "requires": [], "notes": "Basic alloy."}]))
-    write_text(w / "technology" / "factions.yaml", dump_yaml([
-        {"id": "t-council", "name": "Council rule", "status": "common", "known_by": ["karth"],
-         "since": "0-01-01", "requires": [], "notes": "Rule by elders."}]))
-    write_text(w / "factions" / "karth.md", _ent(
-        "karth", "Karth", "state", "lowlands", "A grain kingdom of the lowlands.",
-        [{"to": "karth-city", "rel": "capital", "since": "90-01-01"}], [],
-        aliases=["The Grain Kingdom"]))
-    write_text(w / "factions" / "velm.md", _ent(
-        "velm", "Velm", "state", "highlands", "A mountain hold.", [], []))
-    write_text(w / "population" / "karth-city.md", _ent(
-        "karth-city", "Karth City", "city", "lowlands", "About 20,000 people.", [], []))
-    write_text(w / "conflicts" / "border-feud.md", _ent(
-        "border-feud", "Border Feud", "feud", "lowlands", "Raids on the border.",
-        [{"to": "karth", "rel": "party", "since": "99-01-01"}],
-        [{"what": "raids", "since": "99-01-01"}]))
+    write_text(w / "world_notes.md", "- [n-01] Name new towns after rivers. (source: P-0001)\n")
+    write_text(w / "state.yaml", dump_yaml({"date": "100-01-01", "last_span": None}))
+    write_text(w / "knowledge" / "boundaries.md",
+        "# Boundaries\n"
+        "What this world deliberately leaves undefined.\n"
+        "\n"
+        "- [b-01] What lies beyond the Western Sea\n")
+    write_text(w / "knowledge" / "lands.md",
+        "# Lands\n"
+        "The regions of Testia and their nature.\n"
+        "\n"
+        "Karth is a walled city on the river Ael.\n")
+    write_text(w / "current.md",
+        "Current as of 100-01-01.\n"
+        "\n"
+        "## Ongoing\n"
+        "- Karth: besieged by the League since spring\n"
+        "\n"
+        "## Karth\n"
+        "The garrison counts 900.\n")
+    write_text(w / "history.jsonl", json.dumps({
+        "id": "h-000001", "about": ["karth"], "from": "90-03-01", "to": "90-03-01",
+        "summary": "Karth was founded on the river Ael.",
+        "description": "Settlers from the coast raised the first wall.",
+        "recorded": "100-01-01", "prompt": "P-0001", "replaces": None}) + "\n")
+    write_text(w / "chronicle" / "P-0001-100-01-01.md",
+        "---\n"
+        "prompt: P-0001\n"
+        "period: {from: 100-01-01, to: 100-01-01}\n"
+        "headline: The world begins\n"
+        "---\n"
+        "Grain fills the valleys of Testia.\n")
     return w
 
 
@@ -100,9 +85,8 @@ def repo_cls(request):
 
 @pytest.fixture(autouse=True)
 def repo_backend(repo_cls, monkeypatch):
-    """Every module that builds a Repo builds the test's backend. Contract tests choose their own class."""
-    for mod in ("gitops", "session", "genesis", "worlds"):
-        monkeypatch.setattr(f"src.{mod}.Repo", repo_cls)
+    """Code that builds a Repo builds the test's backend. Contract tests choose their own class."""
+    monkeypatch.setattr("src.gitops.Repo", repo_cls)
     yield
     FakeRepo.reset_all()
 
@@ -134,41 +118,3 @@ def repo(world, tmp_path, git_env, repo_cls):
 @pytest.fixture
 def tamper(repo, tmp_path):
     return Tamper(repo, tmp_path)
-
-
-@pytest.fixture
-def prompts(tmp_path):
-    d = tmp_path / "prompts"
-    d.mkdir()
-    for r in ROLES:
-        (d / role_prompt_name(r)).write_text(f"ROLE={r}\n", encoding="utf-8")
-    (d / "Domain-explore-prompt.md").write_text("ROLE=domain EXPLORE\n", encoding="utf-8")
-    (d / "Continuity-preflight-prompt.md").write_text("ROLE=continuity PREFLIGHT\n", encoding="utf-8")
-    for k in KINDS:
-        prompt_path(d, k).write_text(f"ROLE=chronicler KIND={k}\n", encoding="utf-8")
-    for u in ("SI", "US"):
-        (d / f"Units-{u}.md").write_text(f"UNITS={u}\n", encoding="utf-8")
-    return d
-
-
-@pytest.fixture
-def tones(tmp_path):
-    d = tmp_path / "tone"
-    d.mkdir()
-    return d
-
-
-@pytest.fixture
-def app(repo, prompts, tones):
-    from src.tick import App
-
-    cfg = AppConfig(repo=repo.main, agent=repo.agent, world="testia", prompts_dir=prompts,
-                    models=dict(DEFAULT_MODELS), tone_dir=tones)
-    return App(cfg, repo, None)
-
-
-@pytest.fixture
-def settings(tmp_path, prompts, tones, git_env):
-    from src.config import Settings
-
-    return Settings(worlds_home=tmp_path / "home", prompts_dir=prompts, logs_dir=tmp_path / "logs", tone_dir=tones)
